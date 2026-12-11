@@ -1,0 +1,1703 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FREE_TIER_TTS_MODELS,
+  type FreeTierTtsModel,
+  NARRATION_STYLES,
+  TTS_DEFAULT_MODEL,
+  TTS_PROMPT_VERSION,
+  TTSEngineMode,
+  TTSLanguage,
+  TTSStyleKey,
+  TTSVoiceName,
+  TtsUsageMonitorSnapshot,
+  VOICE_PERSONAS,
+  buildTtsCacheKey,
+  computeSentenceTimeRanges,
+  detectTextLanguage,
+  findActiveSentenceIndex,
+  getPersonaBrowserPitch,
+  normalizeBcp47Lang,
+  parseTtsApiResponse,
+  pickBestBrowserVoice,
+  splitBilingualSegments,
+  splitNarrationSentences,
+} from '../utils/ttsVoices.ts';
+import {
+  StoredAudioClip,
+  cleanupExpiredAudioClips,
+  deletePersistentAudioClip,
+  getPersistentAudioClip,
+  listPersistentAudioClips,
+  savePersistentAudioClip,
+} from '../utils/ttsAudioCache.ts';
+
+type DemoPresetMode = 'id' | 'en' | 'custom';
+type PlaybackState = 'idle' | 'loading' | 'playing' | 'paused';
+type StudioStatusLabel =
+  | 'Standby'
+  | 'Menghubungi Gemini AI'
+  | 'Menggunakan Cache – Tidak menggunakan kuota Gemini'
+  | 'Sedang Membaca'
+  | 'Dijeda'
+  | 'Batas penggunaan harian aplikasi tercapai'
+  | 'Kuota Gemini Free Tier sedang habis. Silakan coba kembali setelah kuota tersedia';
+
+const INDONESIA_DEMO_SENTENCES = [
+  'Selamat datang di Media Pembelajaran Interaktif EduZone!',
+  'Hari ini kita akan menjelajahi bagaimana ekosistem bekerja menjaga keseimbangan alam.',
+  'Tumbuhan hijau berperan sebagai produsen yang mengolah cahaya matahari menjadi energi makanan melalui fotosintesis.',
+  'Hewan herbivora seperti kelinci memakan tumbuhan, lalu hewan karnivora menjaga populasi tetap seimbang.',
+  'Dengan memahami rantai makanan, kita belajar mengapa setiap makhluk hidup di bumi saling membutuhkan.',
+];
+
+const CAMBRIDGE_DEMO_SENTENCES = [
+  'Welcome to EduZone Interactive Learning Media for Cambridge Science!',
+  'Today, let us explore how green plants capture sunlight to produce energy through photosynthesis.',
+  'Inside every leaf, tiny chloroplasts transform water and carbon dioxide into glucose and fresh oxygen.',
+  'Every living organism in a food web plays a vital role in keeping our planet balanced and thriving.',
+];
+
+const DEFAULT_CUSTOM_TEXT =
+  'Tahukah kamu mengapa langit tampak biru di siang hari? Cahaya matahari terdiri dari berbagai warna pelangi, dan warna biru tersebar paling luas saat bertemu partikel udara di atmosfer bumi.';
+
+interface FetchNeuralResult {
+  blobUrl: string;
+  source: 'browser_cache' | 'server_cache' | 'gemini_api';
+  monitor?: TtsUsageMonitorSnapshot;
+}
+
+class StudioTtsHttpError extends Error {
+  statusCode: number;
+  errorCode?: string;
+
+  constructor(message: string, statusCode: number, errorCode?: string) {
+    super(message);
+    this.name = 'StudioTtsHttpError';
+    this.statusCode = statusCode;
+    this.errorCode = errorCode;
+  }
+}
+
+function formatDateTimeId(ts: number): string {
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ts));
+  } catch {
+    return new Date(ts).toLocaleString();
+  }
+}
+
+export interface LiveTTSDemoProps {
+  authToken?: string | null;
+  onUnauthorized?: () => void;
+}
+
+export default function LiveTTSDemo({
+  authToken,
+  onUnauthorized,
+}: LiveTTSDemoProps = {}) {
+  const [engineMode, setEngineMode] = useState<TTSEngineMode>('studio_ai');
+  const [ttsModel, setTtsModel] = useState<FreeTierTtsModel>(TTS_DEFAULT_MODEL);
+  const [presetMode, setPresetMode] = useState<DemoPresetMode>('id');
+  const [customText, setCustomText] = useState<string>(DEFAULT_CUSTOM_TEXT);
+  const [customLanguageMode, setCustomLanguageMode] = useState<'auto' | TTSLanguage>('auto');
+  const [voiceName, setVoiceName] = useState<TTSVoiceName>('Kore');
+  const [styleKey, setStyleKey] = useState<TTSStyleKey>('studio_narrator');
+  const [speechRate, setSpeechRate] = useState<number>(1.0);
+  const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  const [playbackState, setPlaybackState] = useState<PlaybackState>('idle');
+  const [studioStatus, setStudioStatus] = useState<StudioStatusLabel>('Standby');
+  const [activeSentence, setActiveSentence] = useState<number>(-1);
+  const [statusMessage, setStatusMessage] = useState<string>(
+    'Mode Studio AI (Gemini Neural Free Tier) aktif. Klik Putar Narasi untuk mendengar suara studio.',
+  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastAttemptedIndex, setLastAttemptedIndex] = useState<number>(0);
+
+  // Quota & Cache Monitoring
+  const [browserCacheHits, setBrowserCacheHits] = useState<number>(0);
+  const [serverMonitor, setServerMonitor] = useState<TtsUsageMonitorSnapshot | null>(null);
+
+  // Audio Library (IndexedDB)
+  const [audioLibrary, setAudioLibrary] = useState<StoredAudioClip[]>([]);
+  const [playingLibraryKey, setPlayingLibraryKey] = useState<string | null>(null);
+  const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
+  const [browserVoiceNotice, setBrowserVoiceNotice] = useState<string | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const browserStartGuardRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const browserSpeakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const inFlightRequestsRef = useRef<Map<string, Promise<FetchNeuralResult>>>(new Map());
+  const loadedPassageKeyRef = useRef<string | null>(null);
+  const playbackSessionRef = useRef<number>(0);
+  const speechRateRef = useRef<number>(speechRate);
+  speechRateRef.current = speechRate;
+
+  const language: TTSLanguage = useMemo(() => {
+    if (presetMode === 'en') return 'en-GB';
+    if (presetMode === 'id') return 'id-ID';
+    if (customLanguageMode !== 'auto') return customLanguageMode;
+    return detectTextLanguage(customText, 'id-ID');
+  }, [presetMode, customLanguageMode, customText]);
+  const isPublicPassage = presetMode !== 'custom';
+
+  const sentences = useMemo(() => {
+    if (presetMode === 'id') return INDONESIA_DEMO_SENTENCES;
+    if (presetMode === 'en') return CAMBRIDGE_DEMO_SENTENCES;
+    return splitNarrationSentences(customText);
+  }, [presetMode, customText]);
+
+  const sentenceRanges = useMemo(
+    () => computeSentenceTimeRanges(sentences),
+    [sentences],
+  );
+
+  const selectedPersona = useMemo(
+    () => VOICE_PERSONAS.find((v) => v.voiceName === voiceName) || VOICE_PERSONAS[0],
+    [voiceName],
+  );
+
+  const matchedBrowserVoice = useMemo(
+    () => pickBestBrowserVoice(browserVoices, language, voiceName),
+    [browserVoices, language, voiceName],
+  );
+
+  const matchedEnglishVoice = useMemo(
+    () => pickBestBrowserVoice(browserVoices, 'en-GB', voiceName),
+    [browserVoices, voiceName],
+  );
+
+  const refreshAudioLibrary = async () => {
+    const clips = await listPersistentAudioClips();
+    setAudioLibrary(clips);
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    fetch('/api/health', {
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { monitor?: TtsUsageMonitorSnapshot } | null) => {
+        if (active && data?.monitor) {
+          setServerMonitor(data.monitor);
+        }
+      })
+      .catch(() => {});
+
+    void refreshAudioLibrary();
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const synth = window.speechSynthesis;
+      const loadVoices = () => {
+        const list = synth.getVoices();
+        if (list.length > 0) {
+          setBrowserVoices(list);
+        }
+      };
+      loadVoices();
+      synth.addEventListener?.('voiceschanged', loadVoices);
+      return () => {
+        active = false;
+        synth.removeEventListener?.('voiceschanged', loadVoices);
+      };
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const getAudioElement = () => {
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+    }
+    return audioRef.current;
+  };
+
+  const getCanonicalCacheKey = (
+    targetVoice: TTSVoiceName,
+    targetStyle: TTSStyleKey,
+    targetLang: TTSLanguage,
+    fullText: string,
+    targetModel: FreeTierTtsModel = ttsModel,
+  ) =>
+    buildTtsCacheKey({
+      text: fullText,
+      model: targetModel,
+      language: targetLang,
+      voiceName: targetVoice,
+      styleKey: targetStyle,
+      promptVersion: TTS_PROMPT_VERSION,
+    });
+
+  const clearBrowserGuard = () => {
+    if (browserStartGuardRef.current) {
+      clearTimeout(browserStartGuardRef.current);
+      browserStartGuardRef.current = null;
+    }
+    if (browserSpeakTimerRef.current) {
+      clearTimeout(browserSpeakTimerRef.current);
+      browserSpeakTimerRef.current = null;
+    }
+  };
+
+  const stopPlayback = (
+    customStatus?: string,
+    nextBadge: StudioStatusLabel = 'Standby',
+  ) => {
+    playbackSessionRef.current += 1;
+    clearBrowserGuard();
+    activeUtteranceRef.current = null;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (audioRef.current) {
+      audioRef.current.ontimeupdate = null;
+      audioRef.current.onloadedmetadata = null;
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setPlaybackState('idle');
+    setPlayingLibraryKey(null);
+    setStudioStatus(nextBadge);
+    setActiveSentence(-1);
+    if (customStatus) {
+      setStatusMessage(customStatus);
+    } else {
+      setStatusMessage('Audio dihentikan.');
+    }
+  };
+
+  useEffect(() => {
+    const cache = audioCacheRef.current;
+    return () => {
+      playbackSessionRef.current += 1;
+      clearBrowserGuard();
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      if (audioRef.current) {
+        audioRef.current.ontimeupdate = null;
+        audioRef.current.onloadedmetadata = null;
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      loadedPassageKeyRef.current = null;
+      for (const url of cache.values()) {
+        if (url.startsWith('blob:')) {
+          URL.revokeObjectURL(url);
+        }
+      }
+      cache.clear();
+    };
+  }, []);
+
+  const speakBrowserSentence = (
+    index: number,
+    list: string[],
+    targetVoice: TTSVoiceName,
+    targetLang: TTSLanguage,
+  ) => {
+    if (list.length === 0) {
+      setErrorMessage('Tulis minimal satu kalimat terlebih dahulu untuk dibacakan.');
+      return;
+    }
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setErrorMessage(
+        'Browser ini tidak mendukung Web Speech API. Gunakan Chrome/Edge terbaru atau tetap gunakan Mode Studio AI.',
+      );
+      stopPlayback('Browser tidak mendukung suara lokal.');
+      return;
+    }
+    if (index >= list.length) {
+      stopPlayback('Selesai membacakan seluruh materi (Mode Gratis Tanpa Batas).');
+      return;
+    }
+
+    const sessionId = ++playbackSessionRef.current;
+    clearBrowserGuard();
+    const synth = window.speechSynthesis;
+    synth.cancel();
+
+    const availableVoices = synth.getVoices();
+    if (availableVoices.length > 0 && browserVoices.length === 0) {
+      setBrowserVoices(availableVoices);
+    }
+    const voicesPool = availableVoices.length > 0 ? availableVoices : browserVoices;
+
+    const sentenceText = list[index];
+    const shouldSplitBilingual =
+      presetMode !== 'en' && !(presetMode === 'custom' && customLanguageMode !== 'auto');
+    const segments = shouldSplitBilingual
+      ? splitBilingualSegments(sentenceText, targetLang)
+      : [{ text: sentenceText, lang: targetLang }];
+
+    setErrorMessage(null);
+    setBrowserVoiceNotice(null);
+    setPlayingLibraryKey(null);
+    setActiveSentence(index);
+    setPlaybackState('playing');
+    setStudioStatus('Sedang Membaca');
+
+    const speakSegment = (segIdx: number) => {
+      if (playbackSessionRef.current !== sessionId) return;
+      if (segIdx >= segments.length) {
+        speakBrowserSentence(index + 1, list, targetVoice, targetLang);
+        return;
+      }
+
+      const segment = segments[segIdx];
+      const chosenVoice = pickBestBrowserVoice(voicesPool, segment.lang, targetVoice);
+      if (voicesPool.length > 0 && !chosenVoice && segment.lang !== 'id-ID') {
+        setBrowserVoiceNotice(
+          `Perangkat/browser Anda belum memiliki suara lokal untuk bahasa ${segment.lang}, sehingga kata bahasa asing dibacakan oleh suara bawaan perangkat. Pasang paket suara ${segment.lang} di setelan TTS perangkat atau gunakan Mode Studio AI.`,
+        );
+      }
+
+      const utterance = new SpeechSynthesisUtterance(segment.text);
+      utterance.lang = normalizeBcp47Lang(chosenVoice?.lang, segment.lang);
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
+      }
+      utterance.rate = speechRateRef.current;
+      utterance.pitch = getPersonaBrowserPitch(targetVoice);
+      activeUtteranceRef.current = utterance;
+
+      let started = false;
+      const voiceLabel =
+        chosenVoice?.name ||
+        (segment.lang === 'en-GB' ? 'English (Browser)' : `Suara Browser (${segment.lang})`);
+      const bilingualSuffix = segments.length > 1 ? ' • Otomatis Multi-Bahasa' : '';
+      setStatusMessage(
+        `Membacakan kalimat ${index + 1} dari ${list.length} (${voiceLabel}${bilingualSuffix} — Gratis Tanpa Batas)`,
+      );
+
+      utterance.onstart = () => {
+        started = true;
+        clearBrowserGuard();
+      };
+
+      utterance.onend = () => {
+        clearBrowserGuard();
+        activeUtteranceRef.current = null;
+        if (playbackSessionRef.current !== sessionId) return;
+        browserSpeakTimerRef.current = setTimeout(() => {
+          speakSegment(segIdx + 1);
+        }, 30);
+      };
+
+      utterance.onerror = (event) => {
+        clearBrowserGuard();
+        activeUtteranceRef.current = null;
+        if (playbackSessionRef.current !== sessionId) return;
+        if (event.error === 'interrupted' || event.error === 'canceled') return;
+        setErrorMessage(
+          `Suara browser gagal diputar (${event.error}). Pastikan perangkat memiliki suara ${segment.lang} atau gunakan Mode Studio AI.`,
+        );
+        stopPlayback('Gagal memutar suara browser.');
+      };
+
+      if (voicesPool.length === 0) {
+        browserStartGuardRef.current = setTimeout(() => {
+          if (playbackSessionRef.current !== sessionId || started) return;
+          setErrorMessage(
+            'Browser/perangkat ini belum memiliki paket suara lokal terpasang. Jalankan di Chrome/Edge perangkat Anda atau gunakan Mode Studio AI.',
+          );
+          stopPlayback('Suara lokal browser tidak tersedia di perangkat ini.');
+        }, 1800);
+      }
+
+      synth.speak(utterance);
+    };
+
+    // Short delay after synth.cancel() prevents Android Chrome from dropping the new voice/utterance
+    browserSpeakTimerRef.current = setTimeout(() => {
+      speakSegment(0);
+    }, 40);
+  };
+
+  const fetchNeuralAudio = async (
+    text: string,
+    targetVoice: TTSVoiceName,
+    targetStyle: TTSStyleKey,
+    targetLang: TTSLanguage,
+    isPublicContent: boolean,
+    forceRefresh: boolean,
+    signal?: AbortSignal,
+  ): Promise<FetchNeuralResult> => {
+    const cacheKey = getCanonicalCacheKey(targetVoice, targetStyle, targetLang, text);
+
+    if (forceRefresh) {
+      const oldUrl = audioCacheRef.current.get(cacheKey);
+      if (oldUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(oldUrl);
+      }
+      audioCacheRef.current.delete(cacheKey);
+      loadedPassageKeyRef.current = null;
+      await deletePersistentAudioClip(cacheKey);
+      await refreshAudioLibrary();
+    } else {
+      const memoryCached = audioCacheRef.current.get(cacheKey);
+      if (memoryCached) {
+        setBrowserCacheHits((c) => c + 1);
+        return { blobUrl: memoryCached, source: 'browser_cache' };
+      }
+
+      const persistentCached = await getPersistentAudioClip(cacheKey);
+      if (persistentCached) {
+        const blobUrl = URL.createObjectURL(persistentCached.audioBlob);
+        audioCacheRef.current.set(cacheKey, blobUrl);
+        setBrowserCacheHits((c) => c + 1);
+        return { blobUrl, source: 'browser_cache' };
+      }
+
+      const pending = inFlightRequestsRef.current.get(cacheKey);
+      if (pending) {
+        return pending;
+      }
+    }
+
+    setStudioStatus('Menghubungi Gemini AI');
+    setStatusMessage('Menghubungi Gemini AI');
+
+    const networkPromise = (async (): Promise<FetchNeuralResult> => {
+      const response = await fetch('/api/tts', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        signal,
+        body: JSON.stringify({
+          text,
+          voiceName: targetVoice,
+          styleKey: targetStyle,
+          language: targetLang,
+          model: ttsModel,
+          isPublicContent,
+          forceRefresh,
+          responseFormat: 'binary',
+        }),
+      });
+
+      if (response.status === 401) {
+        onUnauthorized?.();
+      }
+
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const rawMonitorHeader = response.headers.get('x-eduzone-monitor');
+      let headerMonitor: TtsUsageMonitorSnapshot | undefined;
+      if (rawMonitorHeader) {
+        try {
+          headerMonitor = JSON.parse(rawMonitorHeader) as TtsUsageMonitorSnapshot;
+          setServerMonitor(headerMonitor);
+        } catch {
+          // Ignore malformed header
+        }
+      }
+
+      if (response.ok && contentType.startsWith('audio/')) {
+        const audioBlob = await response.blob();
+        if (audioBlob.size === 0) {
+          throw new StudioTtsHttpError(
+            'Server mengembalikan audio kosong.',
+            502,
+            'EMPTY_AUDIO_RESPONSE',
+          );
+        }
+        const usedModel = response.headers.get('x-eduzone-model') || ttsModel;
+        const wasCached = response.headers.get('x-eduzone-cached') === 'true';
+        const wasDeduplicated =
+          response.headers.get('x-eduzone-deduplicated') === 'true';
+
+        await savePersistentAudioClip(cacheKey, audioBlob, audioBlob.type || contentType, {
+          text,
+          voiceName: targetVoice,
+          styleKey: targetStyle,
+          language: targetLang,
+          model: usedModel,
+          isPublicContent,
+        });
+        await refreshAudioLibrary();
+
+        const blobUrl = URL.createObjectURL(audioBlob);
+        audioCacheRef.current.set(cacheKey, blobUrl);
+
+        return {
+          blobUrl,
+          source: wasCached || wasDeduplicated ? 'server_cache' : 'gemini_api',
+          monitor: headerMonitor,
+        };
+      }
+
+      const rawText = await response.text();
+      const parsed = parseTtsApiResponse(response.status, response.ok, rawText);
+
+      if (parsed.monitor) {
+        setServerMonitor(parsed.monitor);
+      }
+
+      if (!parsed.ok || !parsed.audioBase64) {
+        throw new StudioTtsHttpError(
+          parsed.error || 'Gagal menghasilkan audio suara natural dari server.',
+          parsed.statusCode,
+          parsed.errorCode,
+        );
+      }
+
+      const mimeType = parsed.mimeType || 'audio/wav';
+      const savedClip = await savePersistentAudioClip(
+        cacheKey,
+        parsed.audioBase64,
+        mimeType,
+        {
+          text,
+          voiceName: targetVoice,
+          styleKey: targetStyle,
+          language: targetLang,
+          model: parsed.model || ttsModel,
+          isPublicContent,
+        },
+      );
+      await refreshAudioLibrary();
+
+      const blobUrl = savedClip
+        ? URL.createObjectURL(savedClip.audioBlob)
+        : '';
+      if (blobUrl) {
+        audioCacheRef.current.set(cacheKey, blobUrl);
+      }
+
+      return {
+        blobUrl,
+        source: parsed.cached || parsed.deduplicated ? 'server_cache' : 'gemini_api',
+        monitor: parsed.monitor,
+      };
+    })();
+
+    if (!forceRefresh) {
+      inFlightRequestsRef.current.set(cacheKey, networkPromise);
+    }
+
+    try {
+      return await networkPromise;
+    } finally {
+      inFlightRequestsRef.current.delete(cacheKey);
+    }
+  };
+
+  const playStudioPassageFromSentence = async (
+    startIndex: number,
+    list: string[],
+    targetVoice: TTSVoiceName,
+    targetStyle: TTSStyleKey,
+    targetLang: TTSLanguage,
+    isPublicContent: boolean,
+    forceRefresh = false,
+  ) => {
+    if (list.length === 0) {
+      setErrorMessage('Tulis minimal satu kalimat terlebih dahulu untuk dibacakan.');
+      return;
+    }
+
+    if (playbackState === 'loading' && !forceRefresh) {
+      return;
+    }
+
+    const clampedStart = Math.max(0, Math.min(startIndex, list.length - 1));
+    setLastAttemptedIndex(clampedStart);
+    const fullText = list.join(' ');
+    const ranges = computeSentenceTimeRanges(list);
+    const targetCacheKey = getCanonicalCacheKey(
+      targetVoice,
+      targetStyle,
+      targetLang,
+      fullText,
+    );
+    const personaName =
+      VOICE_PERSONAS.find((v) => v.voiceName === targetVoice)?.displayName ||
+      targetVoice;
+
+    const sessionId = ++playbackSessionRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+
+    const audio = getAudioElement();
+    audio.ontimeupdate = null;
+    audio.onloadedmetadata = null;
+    audio.onended = null;
+    audio.onerror = null;
+
+    const bindPlaybackHandlers = (usedCache: boolean) => {
+      let lastReportedSentence = clampedStart;
+      audio.ontimeupdate = () => {
+        if (playbackSessionRef.current !== sessionId) return;
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const progress = audio.currentTime / audio.duration;
+        const nextIdx = findActiveSentenceIndex(ranges, progress);
+        if (nextIdx >= 0 && nextIdx !== lastReportedSentence) {
+          lastReportedSentence = nextIdx;
+          setActiveSentence(nextIdx);
+          if (usedCache) {
+            setStatusMessage(
+              `Menggunakan Cache – Tidak menggunakan kuota Gemini (kalimat ${nextIdx + 1}/${list.length})`,
+            );
+          } else {
+            setStatusMessage(
+              `Sedang membacakan kalimat ${nextIdx + 1} dari ${list.length} (${personaName})`,
+            );
+          }
+        }
+      };
+
+      audio.onended = () => {
+        if (playbackSessionRef.current !== sessionId) return;
+        stopPlayback('Selesai membacakan seluruh materi.', 'Standby');
+      };
+
+      audio.onerror = () => {
+        if (playbackSessionRef.current !== sessionId) return;
+        setErrorMessage('Audio gagal diputar oleh browser.');
+        stopPlayback('Gagal memutar audio.', 'Standby');
+      };
+    };
+
+    const seekToStartSentence = () => {
+      if (
+        Number.isFinite(audio.duration) &&
+        audio.duration > 0 &&
+        ranges[clampedStart]
+      ) {
+        audio.currentTime = ranges[clampedStart].startRatio * audio.duration;
+      } else if (clampedStart === 0) {
+        audio.currentTime = 0;
+      }
+    };
+
+    setErrorMessage(null);
+    setPlayingLibraryKey(null);
+    setActiveSentence(clampedStart);
+
+    // Fast path: audio for this exact passage already loaded in player
+    if (
+      !forceRefresh &&
+      loadedPassageKeyRef.current === targetCacheKey &&
+      audio.src &&
+      audio.readyState >= 1
+    ) {
+      audio.pause();
+      audio.playbackRate = speechRateRef.current;
+      audio.preservesPitch = true;
+      seekToStartSentence();
+      bindPlaybackHandlers(true);
+      setBrowserCacheHits((c) => c + 1);
+      setPlaybackState('playing');
+      setStudioStatus('Menggunakan Cache – Tidak menggunakan kuota Gemini');
+      setStatusMessage(
+        `Menggunakan Cache – Tidak menggunakan kuota Gemini (kalimat ${clampedStart + 1}/${list.length})`,
+      );
+      try {
+        await audio.play();
+      } catch (err) {
+        if (playbackSessionRef.current !== sessionId) return;
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Gagal memutar audio narasi.',
+        );
+        stopPlayback('Gagal memutar audio.', 'Standby');
+      }
+      return;
+    }
+
+    audio.pause();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    setPlaybackState('loading');
+    setStudioStatus('Menghubungi Gemini AI');
+    setStatusMessage('Memeriksa cache browser & server...');
+
+    try {
+      const result = await fetchNeuralAudio(
+        fullText,
+        targetVoice,
+        targetStyle,
+        targetLang,
+        isPublicContent,
+        forceRefresh,
+        controller.signal,
+      );
+
+      if (playbackSessionRef.current !== sessionId) return;
+
+      loadedPassageKeyRef.current = targetCacheKey;
+      audio.src = result.blobUrl;
+      audio.playbackRate = speechRateRef.current;
+      audio.preservesPitch = true;
+
+      audio.onloadedmetadata = () => {
+        if (playbackSessionRef.current !== sessionId) return;
+        if (clampedStart > 0) {
+          seekToStartSentence();
+        }
+      };
+
+      if (audio.readyState >= 1 && clampedStart > 0) {
+        seekToStartSentence();
+      }
+
+      const usedCache =
+        result.source === 'browser_cache' || result.source === 'server_cache';
+      bindPlaybackHandlers(usedCache);
+      setPlaybackState('playing');
+
+      if (usedCache) {
+        setStudioStatus('Menggunakan Cache – Tidak menggunakan kuota Gemini');
+        setStatusMessage(
+          `Menggunakan Cache – Tidak menggunakan kuota Gemini (kalimat ${clampedStart + 1}/${list.length})`,
+        );
+      } else {
+        setStudioStatus('Menghubungi Gemini AI');
+        setStatusMessage(
+          `Berhasil dari Gemini AI — membacakan kalimat ${clampedStart + 1} dari ${list.length} (${personaName})`,
+        );
+      }
+
+      await audio.play();
+    } catch (err) {
+      if (playbackSessionRef.current !== sessionId) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+
+      const errorCode = err instanceof StudioTtsHttpError ? err.errorCode : undefined;
+      const isAppDailyLimit = errorCode === 'APP_DAILY_LIMIT_REACHED';
+      const isGoogleQuotaExhausted =
+        errorCode === 'QUOTA_EXCEEDED' ||
+        (err instanceof StudioTtsHttpError && err.statusCode === 429 && !isAppDailyLimit);
+
+      const nextBadge: StudioStatusLabel = isAppDailyLimit
+        ? 'Batas penggunaan harian aplikasi tercapai'
+        : isGoogleQuotaExhausted
+          ? 'Kuota Gemini Free Tier sedang habis. Silakan coba kembali setelah kuota tersedia'
+          : 'Standby';
+
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Terjadi kesalahan saat memproses suara natural AI.';
+
+      setErrorMessage(msg);
+      stopPlayback(
+        isAppDailyLimit
+          ? 'Batas penggunaan harian aplikasi tercapai'
+          : isGoogleQuotaExhausted
+            ? 'Kuota Gemini Free Tier sedang habis. Silakan coba kembali setelah kuota tersedia'
+            : 'Gagal memuat suara AI.',
+        nextBadge,
+      );
+    }
+  };
+
+  const handlePlayLibraryClip = async (clip: StoredAudioClip) => {
+    const sessionId = ++playbackSessionRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    let blobUrl = audioCacheRef.current.get(clip.key);
+    if (!blobUrl) {
+      blobUrl = URL.createObjectURL(clip.audioBlob);
+      audioCacheRef.current.set(clip.key, blobUrl);
+    }
+
+    const audio = getAudioElement();
+    audio.ontimeupdate = null;
+    audio.onloadedmetadata = null;
+    audio.onended = () => {
+      if (playbackSessionRef.current !== sessionId) return;
+      stopPlayback('Selesai memutar dari Pustaka Audio.', 'Standby');
+    };
+    audio.onerror = () => {
+      if (playbackSessionRef.current !== sessionId) return;
+      setErrorMessage('Gagal memutar audio tersimpan.');
+      stopPlayback('Gagal memutar audio tersimpan.', 'Standby');
+    };
+
+    loadedPassageKeyRef.current = clip.key;
+    audio.src = blobUrl;
+    audio.playbackRate = speechRateRef.current;
+    audio.preservesPitch = true;
+
+    setErrorMessage(null);
+    setActiveSentence(-1);
+    setPlayingLibraryKey(clip.key);
+    setBrowserCacheHits((c) => c + 1);
+    setPlaybackState('playing');
+    setStudioStatus('Menggunakan Cache – Tidak menggunakan kuota Gemini');
+    setStatusMessage('Menggunakan Cache – Tidak menggunakan kuota Gemini');
+
+    try {
+      await audio.play();
+    } catch (err) {
+      if (playbackSessionRef.current !== sessionId) return;
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Gagal memutar audio dari pustaka.',
+      );
+      stopPlayback('Gagal memutar audio.', 'Standby');
+    }
+  };
+
+  const handleDeleteLibraryClip = async (key: string) => {
+    if (playingLibraryKey === key || loadedPassageKeyRef.current === key) {
+      loadedPassageKeyRef.current = null;
+      stopPlayback('Audio dihapus dari Pustaka Audio.', 'Standby');
+    }
+    const existingUrl = audioCacheRef.current.get(key);
+    if (existingUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(existingUrl);
+    }
+    audioCacheRef.current.delete(key);
+    await deletePersistentAudioClip(key);
+    await refreshAudioLibrary();
+    setLibraryNotice('Audio berhasil dihapus dari cache lokal.');
+  };
+
+  const handleCleanupExpiredLibrary = async () => {
+    const removed = await cleanupExpiredAudioClips();
+    await refreshAudioLibrary();
+    setLibraryNotice(
+      removed > 0
+        ? `Berhasil membersihkan ${removed} audio kedaluwarsa.`
+        : 'Semua audio di Pustaka masih aktif (belum ada yang kedaluwarsa).',
+    );
+  };
+
+  const playFromSentence = (
+    idx: number,
+    targetEngine: TTSEngineMode = engineMode,
+    targetVoice: TTSVoiceName = voiceName,
+    targetStyle: TTSStyleKey = styleKey,
+    targetLang: TTSLanguage = language,
+    forceRefresh = false,
+  ) => {
+    if (targetEngine === 'free_browser') {
+      speakBrowserSentence(idx, sentences, targetVoice, targetLang);
+    } else {
+      void playStudioPassageFromSentence(
+        idx,
+        sentences,
+        targetVoice,
+        targetStyle,
+        targetLang,
+        isPublicPassage,
+        forceRefresh,
+      );
+    }
+  };
+
+  const handlePlayOrResume = async () => {
+    if (sentences.length === 0) {
+      setErrorMessage('Tulis minimal satu kalimat terlebih dahulu untuk dibacakan.');
+      return;
+    }
+
+    const currentIdx =
+      activeSentence >= 0 && activeSentence < sentences.length ? activeSentence : 0;
+
+    if (engineMode === 'free_browser') {
+      if (
+        playbackState === 'paused' &&
+        typeof window !== 'undefined' &&
+        'speechSynthesis' in window
+      ) {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+          setPlaybackState('playing');
+          setStudioStatus('Sedang Membaca');
+          setStatusMessage(
+            `Melanjutkan kalimat ${currentIdx + 1} dari ${sentences.length} (Gratis Tanpa Batas)`,
+          );
+          return;
+        }
+      }
+      speakBrowserSentence(currentIdx, sentences, voiceName, language);
+      return;
+    }
+
+    if (playbackState === 'paused' && audioRef.current && audioRef.current.src) {
+      const audio = audioRef.current;
+      try {
+        audio.playbackRate = speechRateRef.current;
+        audio.preservesPitch = true;
+        setPlaybackState('playing');
+        setStudioStatus('Sedang Membaca');
+        setStatusMessage(
+          `Melanjutkan kalimat ${currentIdx + 1} dari ${sentences.length} (${selectedPersona.displayName})`,
+        );
+        await audio.play();
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Gagal melanjutkan pemutaran audio.',
+        );
+        stopPlayback();
+      }
+      return;
+    }
+
+    await playStudioPassageFromSentence(
+      currentIdx,
+      sentences,
+      voiceName,
+      styleKey,
+      language,
+      isPublicPassage,
+      false,
+    );
+  };
+
+  const handlePause = () => {
+    if (playbackState !== 'playing') return;
+    if (engineMode === 'free_browser') {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.pause();
+      }
+      setPlaybackState('paused');
+      setStudioStatus('Dijeda');
+      setStatusMessage('Audio narasi dijeda.');
+      return;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      setPlaybackState('paused');
+      setStudioStatus('Dijeda');
+      setStatusMessage('Audio narasi dijeda.');
+    }
+  };
+
+  const handleRateChange = (newRate: number) => {
+    setSpeechRate(newRate);
+    speechRateRef.current = newRate;
+    if (engineMode === 'free_browser') {
+      if (playbackState === 'playing') {
+        const idx = activeSentence >= 0 ? activeSentence : 0;
+        speakBrowserSentence(idx, sentences, voiceName, language);
+      }
+      return;
+    }
+    if (audioRef.current) {
+      audioRef.current.playbackRate = newRate;
+      audioRef.current.preservesPitch = true;
+    }
+  };
+
+  const handleEngineSwitch = (nextEngine: TTSEngineMode) => {
+    if (nextEngine === engineMode) return;
+    stopPlayback(
+      nextEngine === 'free_browser'
+        ? 'Mode Gratis Tanpa Batas aktif. Siap membaca tanpa batas kuota.'
+        : 'Mode Studio AI (Gemini Neural) aktif.',
+      'Standby',
+    );
+    setErrorMessage(null);
+    setBrowserVoiceNotice(null);
+    setEngineMode(nextEngine);
+  };
+
+  const handleModeChange = (mode: DemoPresetMode) => {
+    loadedPassageKeyRef.current = null;
+    stopPlayback('Mode teks diubah. Siap memutar audio.', 'Standby');
+    setErrorMessage(null);
+    setBrowserVoiceNotice(null);
+    setPresetMode(mode);
+  };
+
+  const handleVoiceChange = (nextVoice: TTSVoiceName) => {
+    setVoiceName(nextVoice);
+    if (playbackState === 'playing' || playbackState === 'loading') {
+      const idx = activeSentence >= 0 ? activeSentence : 0;
+      playFromSentence(idx, engineMode, nextVoice, styleKey, language);
+    }
+  };
+
+  const handleStyleChange = (nextStyle: TTSStyleKey) => {
+    setStyleKey(nextStyle);
+    if (
+      engineMode === 'studio_ai' &&
+      (playbackState === 'playing' || playbackState === 'loading')
+    ) {
+      const idx = activeSentence >= 0 ? activeSentence : 0;
+      playFromSentence(idx, engineMode, voiceName, nextStyle, language);
+    }
+  };
+
+  const handleRefreshCache = () => {
+    const idx = activeSentence >= 0 && activeSentence < sentences.length ? activeSentence : 0;
+    playFromSentence(idx, 'studio_ai', voiceName, styleKey, language, true);
+  };
+
+  const dailyLimit = serverMonitor?.dailyRequestLimit ?? 8;
+  const geminiCallsToday = serverMonitor?.geminiApiCalls ?? 0;
+  const remainingDaily =
+    serverMonitor?.remainingDailyRequests ?? Math.max(0, dailyLimit - geminiCallsToday);
+  const totalCacheHits = browserCacheHits + (serverMonitor?.serverCacheHits || 0);
+
+  const freeTierStatusLabel = (() => {
+    if (geminiCallsToday >= dailyLimit) {
+      return `Free Tier (Batas Internal ${dailyLimit}/${dailyLimit} Tercapai)`;
+    }
+    if (serverMonitor?.googleQuotaState === 'exhausted') {
+      return serverMonitor.googleResetHintSeconds
+        ? `Free Tier (Kuota Google Habis • Reset ~${serverMonitor.googleResetHintSeconds} dtk)`
+        : 'Free Tier (Kuota Google Habis)';
+    }
+    if (serverMonitor?.googleQuotaState === 'available') {
+      return 'Free Tier (Terkonfirmasi Aktif)';
+    }
+    return 'Free Tier (Status Google: Belum Dikonfirmasi)';
+  })();
+
+  const badgeToneClass =
+    studioStatus === 'Batas penggunaan harian aplikasi tercapai' ||
+    studioStatus ===
+      'Kuota Gemini Free Tier sedang habis. Silakan coba kembali setelah kuota tersedia'
+      ? 'bg-red-100 text-red-800'
+      : studioStatus === 'Menghubungi Gemini AI'
+        ? 'bg-amber-100 text-amber-800'
+        : studioStatus === 'Menggunakan Cache – Tidak menggunakan kuota Gemini'
+          ? 'bg-sky-100 text-sky-800'
+          : 'bg-emerald-100 text-emerald-800';
+
+  const shortBadgeText =
+    studioStatus === 'Menggunakan Cache – Tidak menggunakan kuota Gemini'
+      ? 'Menggunakan Cache'
+      : studioStatus === 'Batas penggunaan harian aplikasi tercapai'
+        ? 'Batas Harian Tercapai'
+        : studioStatus ===
+            'Kuota Gemini Free Tier sedang habis. Silakan coba kembali setelah kuota tersedia'
+          ? 'Kuota Google Habis'
+          : studioStatus;
+
+  return (
+    <div className="glass-panel rounded-2xl shadow-xl p-6 flex flex-col border-t-4 border-t-emerald-500 min-h-[500px]">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-gray-200 pb-3">
+        <div>
+          <h2 className="text-lg md:text-xl font-bold text-gray-800 flex items-center gap-2">
+            <i className="fa-solid fa-microphone-lines text-emerald-600" aria-hidden="true"></i>
+            Pemutar Narasi Audio EduZone
+          </h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {engineMode === 'studio_ai'
+              ? `Studio AI (${ttsModel}) — Free Tier Resmi maks ${dailyLimit}/hari + Smart Cache.`
+              : 'Mode Gratis Tanpa Batas — memakai suara natural browser (0 kuota API).'}
+          </p>
+        </div>
+
+        <span
+          title={studioStatus}
+          className={`px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 ${badgeToneClass}`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              badgeToneClass.includes('red')
+                ? 'bg-red-500'
+                : badgeToneClass.includes('amber')
+                  ? 'bg-amber-500 animate-pulse'
+                  : badgeToneClass.includes('sky')
+                    ? 'bg-sky-500'
+                    : playbackState === 'playing'
+                      ? 'bg-emerald-500 animate-ping'
+                      : 'bg-gray-400'
+            }`}
+          ></span>
+          {shortBadgeText}
+        </span>
+      </div>
+
+      {/* Audio Engine Mode Selector */}
+      <div className="mb-4">
+        <span className="block text-xs font-semibold text-gray-700 mb-1.5">
+          Mode Mesin Suara:
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => handleEngineSwitch('studio_ai')}
+            className={`px-3 py-2 rounded-xl text-left text-xs transition-all cursor-pointer border ${
+              engineMode === 'studio_ai'
+                ? 'bg-indigo-50 border-indigo-500 text-indigo-950 shadow-xs'
+                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+            }`}
+          >
+            <div className="font-bold flex items-center justify-between">
+              <span>Studio AI (Gemini Neural)</span>
+              {engineMode === 'studio_ai' && (
+                <i className="fa-solid fa-circle-check text-indigo-600" aria-hidden="true"></i>
+              )}
+            </div>
+            <div className="text-[11px] opacity-80 mt-0.5">
+              Smart Cache + Pengaman Kuota Free Tier ({remainingDaily}/{dailyLimit} tersisa)
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleEngineSwitch('free_browser')}
+            className={`px-3 py-2 rounded-xl text-left text-xs transition-all cursor-pointer border ${
+              engineMode === 'free_browser'
+                ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-xs'
+                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+            }`}
+          >
+            <div className="font-bold flex items-center justify-between">
+              <span>Gratis Tanpa Batas</span>
+              {engineMode === 'free_browser' && (
+                <i className="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i>
+              )}
+            </div>
+            <div className="text-[11px] opacity-80 mt-0.5 truncate">
+              {matchedBrowserVoice
+                ? presetMode === 'custom' &&
+                  customLanguageMode === 'auto' &&
+                  language === 'id-ID' &&
+                  matchedEnglishVoice
+                  ? `Suara: ${matchedBrowserVoice.name} • EN: ${matchedEnglishVoice.name}`
+                  : `Suara: ${matchedBrowserVoice.name}`
+                : language === 'en-GB' && browserVoices.length > 0
+                  ? 'Suara English belum tersedia di perangkat'
+                  : 'Suara bawaan browser (0 kuota API)'}
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* Voice Persona, Style & Free Tier Model Selectors */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <div>
+          <label
+            htmlFor="tts-free-model"
+            className="block text-xs font-semibold text-gray-700 mb-1"
+          >
+            Model Gemini Neural (Free Tier)
+          </label>
+          <select
+            id="tts-free-model"
+            value={ttsModel}
+            onChange={(e) => {
+              loadedPassageKeyRef.current = null;
+              if (playbackState !== 'idle') stopPlayback();
+              setTtsModel(e.target.value as FreeTierTtsModel);
+            }}
+            className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+          >
+            {FREE_TIER_TTS_MODELS.map((m) => (
+              <option key={m} value={m}>
+                {m === 'gemini-3.8-flash-lite-tts'
+                  ? 'gemini-3.8-flash-lite-tts (Utama)'
+                  : 'gemini-3.8-flash-tts (Alternatif)'}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="tts-voice-persona"
+            className="block text-xs font-semibold text-gray-700 mb-1"
+          >
+            Karakter Penutur (Voice Persona)
+          </label>
+          <select
+            id="tts-voice-persona"
+            value={voiceName}
+            onChange={(e) => handleVoiceChange(e.target.value as TTSVoiceName)}
+            className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+          >
+            {VOICE_PERSONAS.map((persona) => (
+              <option key={persona.voiceName} value={persona.voiceName}>
+                {persona.displayName} — {persona.roleLabel}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="tts-narration-style"
+            className="block text-xs font-semibold text-gray-700 mb-1"
+          >
+            Gaya Intonasi &amp; Prosodi
+          </label>
+          <select
+            id="tts-narration-style"
+            value={styleKey}
+            onChange={(e) => handleStyleChange(e.target.value as TTSStyleKey)}
+            className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+          >
+            {NARRATION_STYLES.map((style) => (
+              <option key={style.key} value={style.key}>
+                {style.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Material Source Switcher */}
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => handleModeChange('id')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+            presetMode === 'id'
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+          }`}
+        >
+          Materi Indonesia (IPAS)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleModeChange('en')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+            presetMode === 'en'
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+          }`}
+        >
+          Cambridge Science (English)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleModeChange('custom')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+            presetMode === 'custom'
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+          }`}
+        >
+          Tulis Teks Sendiri
+        </button>
+      </div>
+
+      {presetMode === 'custom' && (
+        <div className="mb-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="tts-custom-input"
+              className="block text-xs font-semibold text-gray-700"
+            >
+              Masukkan Naskah Materi (Cache Privat):
+            </label>
+            <div className="flex flex-wrap items-center gap-1 text-[11px]">
+              <span className="text-gray-500 mr-1">Bahasa:</span>
+              {(
+                [
+                  { id: 'auto', label: 'Otomatis (ID/EN)' },
+                  { id: 'id-ID', label: 'Indonesia' },
+                  { id: 'en-GB', label: 'English' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    loadedPassageKeyRef.current = null;
+                    if (playbackState !== 'idle') stopPlayback();
+                    setCustomLanguageMode(opt.id);
+                  }}
+                  className={`px-2 py-0.5 rounded-md font-semibold border cursor-pointer transition-colors ${
+                    customLanguageMode === opt.id
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <textarea
+            id="tts-custom-input"
+            rows={3}
+            value={customText}
+            onChange={(e) => {
+              loadedPassageKeyRef.current = null;
+              if (playbackState !== 'idle') stopPlayback();
+              setCustomText(e.target.value);
+            }}
+            placeholder="Ketik atau tempel paragraf materi bahasa Indonesia atau English di sini..."
+            className="w-full p-3 rounded-xl border border-gray-300 bg-white text-gray-800 text-xs md:text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none resize-none"
+          />
+          {customLanguageMode === 'auto' && (
+            <p className="text-[11px] text-gray-500">
+              Deteksi otomatis: <strong className="text-gray-700">{language === 'en-GB' ? 'English (en-GB)' : 'Bahasa Indonesia (id-ID)'}</strong> — kata berbahasa Inggris di dalam teks Indonesia otomatis dibaca dengan aksen Inggris pada Mode Gratis.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Audio Controls Bar */}
+      <div className="bg-slate-900 text-white p-4 rounded-xl shadow-md mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {playbackState !== 'playing' ? (
+            <button
+              type="button"
+              onClick={handlePlayOrResume}
+              disabled={playbackState === 'loading'}
+              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 active:scale-95 text-white font-bold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+            >
+              {playbackState === 'loading' ? (
+                <>
+                  <i className="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>{' '}
+                  Menghubungi Gemini AI...
+                </>
+              ) : (
+                <>
+                  <i className="fa-solid fa-play" aria-hidden="true"></i>{' '}
+                  {playbackState === 'paused' ? 'Lanjutkan' : 'Putar Narasi'}
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handlePause}
+              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+            >
+              <i className="fa-solid fa-pause" aria-hidden="true"></i> Jeda
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => playFromSentence(0)}
+            disabled={playbackState === 'loading'}
+            title="Putar ulang narasi dari kalimat pertama (memakai cache jika tersedia)"
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 active:scale-95 text-emerald-300 font-semibold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all border border-slate-700 cursor-pointer"
+          >
+            <i className="fa-solid fa-rotate-left" aria-hidden="true"></i> Putar Ulang
+          </button>
+
+          <button
+            type="button"
+            onClick={() => stopPlayback()}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 active:scale-95 text-gray-200 font-semibold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all border border-slate-700 cursor-pointer"
+          >
+            <i className="fa-solid fa-stop" aria-hidden="true"></i> Berhenti
+          </button>
+
+          {engineMode === 'studio_ai' && (
+            <button
+              type="button"
+              onClick={handleRefreshCache}
+              disabled={playbackState === 'loading'}
+              title="Force Refresh: membuat ulang audio dari Gemini (menggunakan 1 kuota harian)"
+              className="px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-sky-300 font-semibold rounded-lg text-xs flex items-center gap-1.5 transition-all border border-slate-700 cursor-pointer"
+            >
+              <i className="fa-solid fa-rotate" aria-hidden="true"></i> Perbarui Cache
+            </button>
+          )}
+        </div>
+
+        {/* Speech Rate Controls */}
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-gray-400 font-medium">Kecepatan:</span>
+          <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
+            {[0.8, 1.0, 1.2].map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                onClick={() => handleRateChange(rate)}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                  speechRate === rate
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                {rate}x
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Quota Management Strip (D) */}
+      {engineMode === 'studio_ai' && (
+        <div className="mb-3 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <span className="text-slate-400 block">Gemini Hari Ini</span>
+              <strong className="text-slate-800">
+                {geminiCallsToday} / {dailyLimit}
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Sisa Batas Internal</span>
+              <strong className="text-emerald-700">{remainingDaily} tersisa</strong>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Cache Hit</span>
+              <strong className="text-sky-700">{totalCacheHits}x hit</strong>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Audio Library</span>
+              <strong className="text-indigo-700">{audioLibrary.length} tersimpan</strong>
+            </div>
+          </div>
+          <div className="pt-1 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-medium text-slate-700">{freeTierStatusLabel}</span>
+            <span className="text-slate-400">Model: {ttsModel}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Error Alert with Retry */}
+      {errorMessage && (
+        <div
+          role="alert"
+          className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex flex-col gap-2"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span>{errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              className="text-red-500 hover:text-red-700 font-bold cursor-pointer shrink-0"
+              aria-label="Tutup pesan error audio"
+            >
+              ✕
+            </button>
+          </div>
+          {engineMode === 'studio_ai' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  playFromSentence(
+                    lastAttemptedIndex,
+                    'studio_ai',
+                    voiceName,
+                    styleKey,
+                    language,
+                    false,
+                  )
+                }
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
+              >
+                <i className="fa-solid fa-rotate-right" aria-hidden="true"></i> Coba Lagi
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEngineSwitch('free_browser')}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 font-semibold text-xs cursor-pointer transition-colors"
+              >
+                Alternatif: Mode Gratis Tanpa Batas
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Missing Foreign Voice Pack Warning */}
+      {engineMode === 'free_browser' && browserVoiceNotice && (
+        <div
+          role="status"
+          className="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start justify-between gap-2"
+        >
+          <span>{browserVoiceNotice}</span>
+          <button
+            type="button"
+            onClick={() => setBrowserVoiceNotice(null)}
+            className="text-amber-600 hover:text-amber-800 font-bold cursor-pointer shrink-0"
+            aria-label="Tutup peringatan suara browser"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Status Message */}
+      <div className="text-xs text-gray-600 mb-3 flex items-center gap-1.5 italic font-medium">
+        {(playbackState === 'playing' || playbackState === 'loading') && (
+          <i
+            className="fa-solid fa-circle-notch fa-spin text-emerald-500"
+            aria-hidden="true"
+          ></i>
+        )}
+        <span>Status Audio: {statusMessage}</span>
+      </div>
+
+      {/* Interactive Sentence List with Live Highlighting */}
+      <div className="flex-grow p-4 bg-white border border-gray-200 rounded-xl space-y-2.5 shadow-inner mb-4">
+        {sentences.length === 0 ? (
+          <p className="text-xs text-gray-400 italic">
+            Belum ada kalimat untuk dibacakan. Masukkan teks pada kolom di atas.
+          </p>
+        ) : (
+          sentences.map((sentence, idx) => {
+            const isActive = activeSentence === idx;
+            return (
+              <button
+                key={`${idx}-${sentence.slice(0, 16)}`}
+                type="button"
+                onClick={() => playFromSentence(idx)}
+                className={`w-full text-left transition-all p-2.5 rounded-lg leading-relaxed cursor-pointer block ${
+                  idx === 0 && presetMode !== 'custom'
+                    ? 'text-sm md:text-base font-bold'
+                    : 'text-xs md:text-sm'
+                } ${
+                  isActive
+                    ? 'bg-amber-200/90 text-indigo-950 font-semibold shadow-sm ring-2 ring-amber-400'
+                    : 'text-gray-700 hover:bg-emerald-50/70'
+                }`}
+              >
+                {sentence}
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {/* C. Audio Library (Pustaka Audio Tersimpan di IndexedDB) */}
+      <section
+        aria-label="Audio Library Tersimpan"
+        className="p-3.5 rounded-xl bg-slate-50 border border-slate-200"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div>
+            <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <i className="fa-solid fa-folder-music text-indigo-600" aria-hidden="true"></i>
+              Pustaka Audio Tersimpan ({audioLibrary.length})
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Putar ulang narasi yang sudah tersimpan di cache browser tanpa memanggil Gemini API.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCleanupExpiredLibrary}
+            className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-semibold cursor-pointer transition-colors"
+          >
+            Bersihkan Kedaluwarsa
+          </button>
+        </div>
+
+        {libraryNotice && (
+          <p className="text-[11px] text-indigo-700 mb-2 font-medium">{libraryNotice}</p>
+        )}
+
+        {audioLibrary.length === 0 ? (
+          <p className="text-xs text-slate-400 italic py-2">
+            Belum ada narasi audio tersimpan. Audio Studio AI yang berhasil dibuat akan otomatis tersimpan di sini selama 7 hari.
+          </p>
+        ) : (
+          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            {audioLibrary.map((clip) => {
+              const personaLabel =
+                VOICE_PERSONAS.find((v) => v.voiceName === clip.metadata?.voiceName)
+                  ?.displayName ||
+                clip.metadata?.voiceName ||
+                'Studio AI';
+              const textSnippet = clip.metadata?.text || 'Narasi Audio Tersimpan';
+              const isPublicClip = clip.metadata?.isPublicContent !== false;
+              const isCurrentlyPlaying = playingLibraryKey === clip.key;
+
+              return (
+                <div
+                  key={clip.key}
+                  className={`p-2.5 rounded-lg border bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                    isCurrentlyPlaying ? 'border-sky-400 ring-1 ring-sky-300' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-800 truncate">
+                      {textSnippet}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-0.5">
+                      <span>{personaLabel}</span>
+                      <span>•</span>
+                      <span>{clip.metadata?.language || 'id-ID'}</span>
+                      <span>•</span>
+                      <span>Dibuat: {formatDateTimeId(clip.savedAt)}</span>
+                      <span>•</span>
+                      <span>{Math.max(1, Math.round(clip.sizeBytes / 1024))} KB Blob</span>
+                      <span>•</span>
+                      <span
+                        className={
+                          isPublicClip ? 'text-sky-700 font-medium' : 'text-amber-700 font-medium'
+                        }
+                      >
+                        {isPublicClip
+                          ? 'Cache Aktif (Publik)'
+                          : 'Cache Aktif (Privat Browser)'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handlePlayLibraryClip(clip)}
+                      className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer transition-colors"
+                    >
+                      Putar Ulang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLibraryClip(clip.key)}
+                      aria-label={`Hapus audio ${textSnippet.slice(0, 24)}`}
+                      className="px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[11px] font-semibold cursor-pointer transition-colors"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <div className="mt-3 text-xs text-gray-500 text-center">
+        <span>
+          Klik <strong>Putar Narasi</strong> atau klik kalimat mana saja (
+          {engineMode === 'free_browser'
+            ? 'Gratis Tanpa Batas — Suara Browser'
+            : selectedPersona.displayName}
+          ).
+        </span>
+      </div>
+    </div>
+  );
+}

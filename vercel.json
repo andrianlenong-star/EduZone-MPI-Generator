@@ -1,0 +1,27 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/auth.ts": {
+      "maxDuration": 15
+    },
+    "api/health.ts": {
+      "maxDuration": 15
+    },
+    "api/tts.ts": {
+      "maxDuration": 30
+    },
+    "api/mpi.ts": {
+      "maxDuration": 30
+    },
+    "api/illustration.ts": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
