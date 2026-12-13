@@ -24,6 +24,7 @@ import {
   setupFirstRunTeacherPassword,
   verifyTeacherRequest,
 } from './src/utils/teacherAuth.ts';
+import { applyCorsHeaders } from './src/utils/vercelHttp.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,6 +33,15 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api', (req, res, next) => {
+    applyCorsHeaders(req, res);
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   const requireTeacherAuth: express.RequestHandler = async (req, res, next) => {
     const auth = await verifyTeacherRequest(req);
@@ -114,6 +124,7 @@ async function startServer() {
       model: TTS_MODEL,
       ttsModels: FREE_TIER_TTS_MODELS,
       mpiModel: MPI_DEFAULT_TEXT_MODEL,
+      defaultIllustrationEngine: '3d_animated',
       hasApiKey: sanitizeAndValidateGeminiApiKey(process.env.GEMINI_API_KEY).ok,
       monitor: ttsMonitor,
       mpiMonitor,
@@ -144,6 +155,12 @@ async function startServer() {
         res.setHeader(
           'X-EduZone-Monitor',
           JSON.stringify(result.payload.monitor),
+        );
+      }
+      if (result.payload.diagnostics) {
+        res.setHeader(
+          'X-EduZone-Tts-Diag',
+          JSON.stringify(result.payload.diagnostics),
         );
       }
       res.status(200).send(result.binaryBuffer);

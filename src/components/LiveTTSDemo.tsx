@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FREE_TIER_TTS_MODELS,
   type FreeTierTtsModel,
-  NARRATION_STYLES,
   TTS_DEFAULT_MODEL,
   TTS_PROMPT_VERSION,
   TTSEngineMode,
+  type TTSExpressionLevel,
   TTSLanguage,
   TTSStyleKey,
   TTSVoiceName,
@@ -30,6 +30,14 @@ import {
   listPersistentAudioClips,
   savePersistentAudioClip,
 } from '../utils/ttsAudioCache.ts';
+import {
+  type TtsDiagnosticSnapshot,
+  concatenateWavBytes,
+  inspectAudioBlobForBrowser,
+  splitTextIntoTtsChunks,
+} from '../utils/ttsAudioUtils.ts';
+import TtsDiagnosticsPanel from './TtsDiagnosticsPanel.tsx';
+import TtsAudioPlayer from './TtsAudioPlayer.tsx';
 
 type DemoPresetMode = 'id' | 'en' | 'custom';
 type PlaybackState = 'idle' | 'loading' | 'playing' | 'paused';
@@ -64,17 +72,25 @@ interface FetchNeuralResult {
   blobUrl: string;
   source: 'browser_cache' | 'server_cache' | 'gemini_api';
   monitor?: TtsUsageMonitorSnapshot;
+  diagnostics?: TtsDiagnosticSnapshot;
 }
 
 class StudioTtsHttpError extends Error {
   statusCode: number;
   errorCode?: string;
+  diagnostics?: TtsDiagnosticSnapshot;
 
-  constructor(message: string, statusCode: number, errorCode?: string) {
+  constructor(
+    message: string,
+    statusCode: number,
+    errorCode?: string,
+    diagnostics?: TtsDiagnosticSnapshot,
+  ) {
     super(message);
     this.name = 'StudioTtsHttpError';
     this.statusCode = statusCode;
     this.errorCode = errorCode;
+    this.diagnostics = diagnostics;
   }
 }
 
@@ -108,14 +124,18 @@ export default function LiveTTSDemo({
   const [customLanguageMode, setCustomLanguageMode] = useState<'auto' | TTSLanguage>('auto');
   const [voiceName, setVoiceName] = useState<TTSVoiceName>('Kore');
   const [styleKey, setStyleKey] = useState<TTSStyleKey>('studio_narrator');
+  const [expressionLevel, setExpressionLevel] = useState<TTSExpressionLevel>('natural');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
+  const [volume, setVolume] = useState<number>(1.0);
+  const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
+  const [durationSec, setDurationSec] = useState<number>(0);
   const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   const [playbackState, setPlaybackState] = useState<PlaybackState>('idle');
   const [studioStatus, setStudioStatus] = useState<StudioStatusLabel>('Standby');
   const [activeSentence, setActiveSentence] = useState<number>(-1);
   const [statusMessage, setStatusMessage] = useState<string>(
-    'Mode Studio AI (Gemini Neural Free Tier) aktif. Klik Putar Narasi untuk mendengar suara studio.',
+    'Mode Studio AI (Gemini Neural Free Tier) aktif. Klik Play untuk mendengar suara Guru Gemini.',
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastAttemptedIndex, setLastAttemptedIndex] = useState<number>(0);
@@ -123,6 +143,9 @@ export default function LiveTTSDemo({
   // Quota & Cache Monitoring
   const [browserCacheHits, setBrowserCacheHits] = useState<number>(0);
   const [serverMonitor, setServerMonitor] = useState<TtsUsageMonitorSnapshot | null>(null);
+  const [serverHasApiKey, setServerHasApiKey] = useState<boolean | null>(null);
+  const [ttsDiagnostics, setTtsDiagnostics] = useState<TtsDiagnosticSnapshot | null>(null);
+  const [browserDecodeNote, setBrowserDecodeNote] = useState<string | null>(null);
 
   // Audio Library (IndexedDB)
   const [audioLibrary, setAudioLibrary] = useState<StoredAudioClip[]>([]);
@@ -140,7 +163,9 @@ export default function LiveTTSDemo({
   const loadedPassageKeyRef = useRef<string | null>(null);
   const playbackSessionRef = useRef<number>(0);
   const speechRateRef = useRef<number>(speechRate);
+  const volumeRef = useRef<number>(volume);
   speechRateRef.current = speechRate;
+  volumeRef.current = volume;
 
   const language: TTSLanguage = useMemo(() => {
     if (presetMode === 'en') return 'en-GB';
@@ -192,10 +217,10 @@ export default function LiveTTSDemo({
       },
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { monitor?: TtsUsageMonitorSnapshot } | null) => {
-        if (active && data?.monitor) {
-          setServerMonitor(data.monitor);
-        }
+      .then((data: { monitor?: TtsUsageMonitorSnapshot; hasApiKey?: boolean } | null) => {
+        if (!active || !data) return;
+        if (data.monitor) setServerMonitor(data.monitor);
+        if (typeof data.hasApiKey === 'boolean') setServerHasApiKey(data.hasApiKey);
       })
       .catch(() => {});
 
@@ -220,7 +245,7 @@ export default function LiveTTSDemo({
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const getAudioElement = () => {
     if (!audioRef.current) {
@@ -235,6 +260,7 @@ export default function LiveTTSDemo({
     targetLang: TTSLanguage,
     fullText: string,
     targetModel: FreeTierTtsModel = ttsModel,
+    targetExpression: TTSExpressionLevel = expressionLevel,
   ) =>
     buildTtsCacheKey({
       text: fullText,
@@ -242,6 +268,7 @@ export default function LiveTTSDemo({
       language: targetLang,
       voiceName: targetVoice,
       styleKey: targetStyle,
+      expressionLevel: targetExpression,
       promptVersion: TTS_PROMPT_VERSION,
     });
 
@@ -278,6 +305,7 @@ export default function LiveTTSDemo({
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+    setCurrentTimeSec(0);
     setPlaybackState('idle');
     setPlayingLibraryKey(null);
     setStudioStatus(nextBadge);
@@ -471,10 +499,36 @@ export default function LiveTTSDemo({
 
       const persistentCached = await getPersistentAudioClip(cacheKey);
       if (persistentCached) {
-        const blobUrl = URL.createObjectURL(persistentCached.audioBlob);
-        audioCacheRef.current.set(cacheKey, blobUrl);
-        setBrowserCacheHits((c) => c + 1);
-        return { blobUrl, source: 'browser_cache' };
+        const check = await inspectAudioBlobForBrowser(persistentCached.audioBlob);
+        if (check.valid) {
+          const blobUrl = URL.createObjectURL(persistentCached.audioBlob);
+          audioCacheRef.current.set(cacheKey, blobUrl);
+          setBrowserCacheHits((c) => c + 1);
+          const diag: TtsDiagnosticSnapshot = {
+            backendOk: true,
+            hasValidApiKey: serverHasApiKey ?? true,
+            activeModel: persistentCached.metadata?.model || ttsModel,
+            quotaState: serverMonitor?.googleQuotaState ?? 'unknown',
+            httpStatus: 200,
+            errorCode: null,
+            requestDurationMs: 0,
+            conversionStatus: 'native_wav',
+            sourceMimeType: persistentCached.mimeType,
+            outputMimeType: persistentCached.mimeType,
+            sampleRate: check.sampleRate ?? 24000,
+            channels: check.channels ?? 1,
+            bitsPerSample: 16,
+            durationSec: check.durationSec ?? null,
+            byteLength: check.byteLength,
+            playbackStatus: 'ready',
+            source: 'browser_cache',
+            timestamp: Date.now(),
+          };
+          setTtsDiagnostics(diag);
+          setBrowserDecodeNote('Cache IndexedDB terverifikasi header RIFF/WAVE valid.');
+          return { blobUrl, source: 'browser_cache', diagnostics: diag };
+        }
+        await deletePersistentAudioClip(cacheKey);
       }
 
       const pending = inFlightRequestsRef.current.get(cacheKey);
@@ -487,119 +541,225 @@ export default function LiveTTSDemo({
     setStatusMessage('Menghubungi Gemini AI');
 
     const networkPromise = (async (): Promise<FetchNeuralResult> => {
-      const response = await fetch('/api/tts', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-        },
-        signal,
-        body: JSON.stringify({
-          text,
-          voiceName: targetVoice,
-          styleKey: targetStyle,
-          language: targetLang,
-          model: ttsModel,
-          isPublicContent,
-          forceRefresh,
-          responseFormat: 'binary',
-        }),
-      });
+      const textChunks = splitTextIntoTtsChunks(text, 1800);
+      const chunksToFetch = textChunks.length > 0 ? textChunks : [text.slice(0, 1800)];
 
-      if (response.status === 401) {
-        onUnauthorized?.();
-      }
-
-      const contentType = (response.headers.get('content-type') || '').toLowerCase();
-      const rawMonitorHeader = response.headers.get('x-eduzone-monitor');
-      let headerMonitor: TtsUsageMonitorSnapshot | undefined;
-      if (rawMonitorHeader) {
-        try {
-          headerMonitor = JSON.parse(rawMonitorHeader) as TtsUsageMonitorSnapshot;
-          setServerMonitor(headerMonitor);
-        } catch {
-          // Ignore malformed header
-        }
-      }
-
-      if (response.ok && contentType.startsWith('audio/')) {
-        const audioBlob = await response.blob();
-        if (audioBlob.size === 0) {
-          throw new StudioTtsHttpError(
-            'Server mengembalikan audio kosong.',
-            502,
-            'EMPTY_AUDIO_RESPONSE',
+      const fetchChunk = async (
+        chunkText: string,
+        chunkIdx: number,
+        totalChunks: number,
+      ): Promise<{
+        wavBytes: Uint8Array;
+        mimeType: string;
+        usedModel: string;
+        wasCached: boolean;
+        wasDeduplicated: boolean;
+        headerMonitor?: TtsUsageMonitorSnapshot;
+        headerDiag?: TtsDiagnosticSnapshot;
+      }> => {
+        if (totalChunks > 1) {
+          setStudioStatus('Menghubungi Gemini AI');
+          setStatusMessage(
+            `Menghubungi Gemini AI (${ttsModel}) — bagian ${chunkIdx + 1}/${totalChunks}...`,
           );
         }
-        const usedModel = response.headers.get('x-eduzone-model') || ttsModel;
-        const wasCached = response.headers.get('x-eduzone-cached') === 'true';
-        const wasDeduplicated =
-          response.headers.get('x-eduzone-deduplicated') === 'true';
 
-        await savePersistentAudioClip(cacheKey, audioBlob, audioBlob.type || contentType, {
-          text,
-          voiceName: targetVoice,
-          styleKey: targetStyle,
-          language: targetLang,
-          model: usedModel,
-          isPublicContent,
+        const response = await fetch('/api/tts', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          },
+          signal,
+          body: JSON.stringify({
+            text: chunkText,
+            voiceName: targetVoice,
+            styleKey: targetStyle,
+            expressionLevel,
+            language: targetLang,
+            model: ttsModel,
+            isPublicContent,
+            forceRefresh,
+            responseFormat: 'binary',
+          }),
         });
-        await refreshAudioLibrary();
 
-        const blobUrl = URL.createObjectURL(audioBlob);
-        audioCacheRef.current.set(cacheKey, blobUrl);
+        if (response.status === 401) {
+          onUnauthorized?.();
+        }
+
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        const rawMonitorHeader = response.headers.get('x-eduzone-monitor');
+        const rawDiagHeader = response.headers.get('x-eduzone-tts-diag');
+        let headerMonitor: TtsUsageMonitorSnapshot | undefined;
+        let headerDiag: TtsDiagnosticSnapshot | undefined;
+        if (rawMonitorHeader) {
+          try {
+            headerMonitor = JSON.parse(rawMonitorHeader) as TtsUsageMonitorSnapshot;
+            setServerMonitor(headerMonitor);
+          } catch {
+            // Ignore malformed header
+          }
+        }
+        if (rawDiagHeader) {
+          try {
+            headerDiag = JSON.parse(rawDiagHeader) as TtsDiagnosticSnapshot;
+            setTtsDiagnostics(headerDiag);
+          } catch {
+            // Ignore malformed header
+          }
+        }
+
+        if (response.ok && contentType.startsWith('audio/')) {
+          const audioBlob = await response.blob();
+          const blobCheck = await inspectAudioBlobForBrowser(audioBlob);
+          if (!blobCheck.valid) {
+            setBrowserDecodeNote(blobCheck.reason || 'Audio WAV tidak valid.');
+            throw new StudioTtsHttpError(
+              blobCheck.reason || 'File audio dari server tidak valid untuk diputar.',
+              502,
+              'INVALID_AUDIO_STREAM',
+              headerDiag
+                ? {
+                    ...headerDiag,
+                    playbackStatus: 'decode_error',
+                    errorCode: 'INVALID_AUDIO_STREAM',
+                  }
+                : undefined,
+            );
+          }
+
+          return {
+            wavBytes: new Uint8Array(await audioBlob.arrayBuffer()),
+            mimeType: audioBlob.type || contentType,
+            usedModel: response.headers.get('x-eduzone-model') || ttsModel,
+            wasCached: response.headers.get('x-eduzone-cached') === 'true',
+            wasDeduplicated:
+              response.headers.get('x-eduzone-deduplicated') === 'true',
+            headerMonitor,
+            headerDiag,
+          };
+        }
+
+        const rawText = await response.text();
+        const parsed = parseTtsApiResponse(response.status, response.ok, rawText);
+
+        if (parsed.monitor) {
+          setServerMonitor(parsed.monitor);
+        }
+        if (parsed.diagnostics) {
+          setTtsDiagnostics(parsed.diagnostics);
+        }
+
+        if (!parsed.ok || !parsed.audioBase64) {
+          throw new StudioTtsHttpError(
+            parsed.error || 'Gagal menghasilkan audio suara natural dari server.',
+            parsed.statusCode,
+            parsed.errorCode,
+            parsed.diagnostics,
+          );
+        }
+
+        const binStr = atob(parsed.audioBase64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) {
+          bytes[i] = binStr.charCodeAt(i);
+        }
 
         return {
-          blobUrl,
-          source: wasCached || wasDeduplicated ? 'server_cache' : 'gemini_api',
-          monitor: headerMonitor,
+          wavBytes: bytes,
+          mimeType: parsed.mimeType || 'audio/wav',
+          usedModel: parsed.model || ttsModel,
+          wasCached: Boolean(parsed.cached),
+          wasDeduplicated: Boolean(parsed.deduplicated),
+          headerMonitor: parsed.monitor,
+          headerDiag: parsed.diagnostics,
         };
+      };
+
+      const chunkResults: Array<Awaited<ReturnType<typeof fetchChunk>>> = [];
+      for (let i = 0; i < chunksToFetch.length; i++) {
+        chunkResults.push(await fetchChunk(chunksToFetch[i], i, chunksToFetch.length));
       }
 
-      const rawText = await response.text();
-      const parsed = parseTtsApiResponse(response.status, response.ok, rawText);
-
-      if (parsed.monitor) {
-        setServerMonitor(parsed.monitor);
-      }
-
-      if (!parsed.ok || !parsed.audioBase64) {
+      const combinedWavBytes =
+        chunkResults.length === 1
+          ? chunkResults[0].wavBytes
+          : concatenateWavBytes(chunkResults.map((item) => item.wavBytes));
+      const finalMimeType = chunkResults[0]?.mimeType || 'audio/wav';
+      const audioBlob = new Blob([new Uint8Array(combinedWavBytes)], {
+        type: finalMimeType,
+      });
+      const blobCheck = await inspectAudioBlobForBrowser(audioBlob);
+      if (!blobCheck.valid) {
+        setBrowserDecodeNote(blobCheck.reason || 'Audio WAV tidak valid.');
         throw new StudioTtsHttpError(
-          parsed.error || 'Gagal menghasilkan audio suara natural dari server.',
-          parsed.statusCode,
-          parsed.errorCode,
+          blobCheck.reason || 'File audio dari server tidak valid untuk diputar.',
+          502,
+          'INVALID_AUDIO_STREAM',
         );
       }
 
-      const mimeType = parsed.mimeType || 'audio/wav';
-      const savedClip = await savePersistentAudioClip(
-        cacheKey,
-        parsed.audioBase64,
-        mimeType,
-        {
-          text,
-          voiceName: targetVoice,
-          styleKey: targetStyle,
-          language: targetLang,
-          model: parsed.model || ttsModel,
-          isPublicContent,
-        },
-      );
+      const lastResult = chunkResults[chunkResults.length - 1];
+      const usedModel = lastResult?.usedModel || ttsModel;
+      const allCached = chunkResults.every((c) => c.wasCached || c.wasDeduplicated);
+
+      await savePersistentAudioClip(cacheKey, audioBlob, finalMimeType, {
+        text,
+        voiceName: targetVoice,
+        styleKey: targetStyle,
+        language: targetLang,
+        model: usedModel,
+        isPublicContent,
+      });
       await refreshAudioLibrary();
 
-      const blobUrl = savedClip
-        ? URL.createObjectURL(savedClip.audioBlob)
-        : '';
-      if (blobUrl) {
-        audioCacheRef.current.set(cacheKey, blobUrl);
-      }
+      const blobUrl = URL.createObjectURL(audioBlob);
+      audioCacheRef.current.set(cacheKey, blobUrl);
+
+      const resolvedDiag: TtsDiagnosticSnapshot = lastResult?.headerDiag
+        ? {
+            ...lastResult.headerDiag,
+            sampleRate: lastResult.headerDiag.sampleRate ?? blobCheck.sampleRate ?? 24000,
+            channels: lastResult.headerDiag.channels ?? blobCheck.channels ?? 1,
+            durationSec: blobCheck.durationSec ?? lastResult.headerDiag.durationSec ?? null,
+            byteLength: blobCheck.byteLength,
+            playbackStatus: 'ready',
+          }
+        : {
+            backendOk: true,
+            hasValidApiKey: serverHasApiKey ?? true,
+            activeModel: usedModel,
+            quotaState: lastResult?.headerMonitor?.googleQuotaState ?? 'available',
+            httpStatus: 200,
+            errorCode: null,
+            requestDurationMs: 0,
+            conversionStatus: 'native_wav',
+            sourceMimeType: finalMimeType,
+            outputMimeType: finalMimeType,
+            sampleRate: blobCheck.sampleRate ?? 24000,
+            channels: blobCheck.channels ?? 1,
+            bitsPerSample: 16,
+            durationSec: blobCheck.durationSec ?? null,
+            byteLength: blobCheck.byteLength,
+            playbackStatus: 'ready',
+            source: allCached ? 'server_cache' : 'gemini_api',
+            timestamp: Date.now(),
+          };
+      setTtsDiagnostics(resolvedDiag);
+      setBrowserDecodeNote(
+        `Header WAV valid (${resolvedDiag.sampleRate || 24000} Hz, ${resolvedDiag.channels || 1} kanal${
+          chunkResults.length > 1 ? `, gabungan ${chunkResults.length} segmen utuh` : ''
+        }).`,
+      );
 
       return {
         blobUrl,
-        source: parsed.cached || parsed.deduplicated ? 'server_cache' : 'gemini_api',
-        monitor: parsed.monitor,
+        source: allCached ? 'server_cache' : 'gemini_api',
+        monitor: lastResult?.headerMonitor,
+        diagnostics: resolvedDiag,
       };
     })();
 
@@ -663,6 +823,8 @@ export default function LiveTTSDemo({
       audio.ontimeupdate = () => {
         if (playbackSessionRef.current !== sessionId) return;
         if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        setDurationSec(audio.duration);
+        setCurrentTimeSec(audio.currentTime);
         const progress = audio.currentTime / audio.duration;
         const nextIdx = findActiveSentenceIndex(ranges, progress);
         if (nextIdx >= 0 && nextIdx !== lastReportedSentence) {
@@ -698,9 +860,12 @@ export default function LiveTTSDemo({
         audio.duration > 0 &&
         ranges[clampedStart]
       ) {
-        audio.currentTime = ranges[clampedStart].startRatio * audio.duration;
+        const targetT = ranges[clampedStart].startRatio * audio.duration;
+        audio.currentTime = targetT;
+        setCurrentTimeSec(targetT);
       } else if (clampedStart === 0) {
         audio.currentTime = 0;
+        setCurrentTimeSec(0);
       }
     };
 
@@ -717,7 +882,11 @@ export default function LiveTTSDemo({
     ) {
       audio.pause();
       audio.playbackRate = speechRateRef.current;
+      audio.volume = volumeRef.current;
       audio.preservesPitch = true;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setDurationSec(audio.duration);
+      }
       seekToStartSentence();
       bindPlaybackHandlers(true);
       setBrowserCacheHits((c) => c + 1);
@@ -762,23 +931,46 @@ export default function LiveTTSDemo({
       loadedPassageKeyRef.current = targetCacheKey;
       audio.src = result.blobUrl;
       audio.playbackRate = speechRateRef.current;
+      audio.volume = volumeRef.current;
       audio.preservesPitch = true;
 
       audio.onloadedmetadata = () => {
         if (playbackSessionRef.current !== sessionId) return;
+        const dur = Number.isFinite(audio.duration) ? audio.duration : null;
+        if (dur !== null) {
+          setDurationSec(dur);
+        }
+        setTtsDiagnostics((prev) =>
+          prev
+            ? {
+                ...prev,
+                durationSec: prev.durationSec ?? dur,
+                playbackStatus: 'decoded_ok',
+              }
+            : prev,
+        );
+        setBrowserDecodeNote(
+          dur
+            ? `Decode HTMLAudioElement sukses (${dur.toFixed(1)} detik).`
+            : 'Decode HTMLAudioElement sukses.',
+        );
         if (clampedStart > 0) {
           seekToStartSentence();
         }
       };
 
-      if (audio.readyState >= 1 && clampedStart > 0) {
-        seekToStartSentence();
+      if (audio.readyState >= 1) {
+        if (Number.isFinite(audio.duration)) setDurationSec(audio.duration);
+        if (clampedStart > 0) seekToStartSentence();
       }
 
       const usedCache =
         result.source === 'browser_cache' || result.source === 'server_cache';
       bindPlaybackHandlers(usedCache);
       setPlaybackState('playing');
+      setTtsDiagnostics((prev) =>
+        prev ? { ...prev, playbackStatus: 'playing' } : prev,
+      );
 
       if (usedCache) {
         setStudioStatus('Menggunakan Cache – Tidak menggunakan kuota Gemini');
@@ -798,10 +990,44 @@ export default function LiveTTSDemo({
       if (err instanceof Error && err.name === 'AbortError') return;
 
       const errorCode = err instanceof StudioTtsHttpError ? err.errorCode : undefined;
+      const statusCode = err instanceof StudioTtsHttpError ? err.statusCode : 0;
       const isAppDailyLimit = errorCode === 'APP_DAILY_LIMIT_REACHED';
       const isGoogleQuotaExhausted =
         errorCode === 'QUOTA_EXCEEDED' ||
-        (err instanceof StudioTtsHttpError && err.statusCode === 429 && !isAppDailyLimit);
+        (statusCode === 429 && !isAppDailyLimit);
+
+      if (err instanceof StudioTtsHttpError && err.diagnostics) {
+        setTtsDiagnostics(err.diagnostics);
+      } else {
+        setTtsDiagnostics((prev) => ({
+          backendOk: statusCode > 0 && statusCode !== 404,
+          hasValidApiKey:
+            statusCode === 401 ||
+            statusCode === 403 ||
+            errorCode === 'MISSING_API_KEY' ||
+            errorCode === 'API_KEY_INVALID'
+              ? false
+              : serverHasApiKey ?? prev?.hasValidApiKey ?? false,
+          activeModel: ttsModel,
+          quotaState: isGoogleQuotaExhausted
+            ? 'exhausted'
+            : serverMonitor?.googleQuotaState ?? 'unknown',
+          httpStatus: statusCode || 0,
+          errorCode: errorCode || (statusCode === 0 ? 'PLAYBACK_OR_NETWORK_ERROR' : null),
+          requestDurationMs: prev?.requestDurationMs ?? 0,
+          conversionStatus: 'error',
+          sourceMimeType: null,
+          outputMimeType: null,
+          sampleRate: null,
+          channels: null,
+          bitsPerSample: null,
+          durationSec: null,
+          byteLength: null,
+          playbackStatus: statusCode === 0 ? 'decode_error' : 'api_error',
+          source: 'error',
+          timestamp: Date.now(),
+        }));
+      }
 
       const nextBadge: StudioStatusLabel = isAppDailyLimit
         ? 'Batas penggunaan harian aplikasi tercapai'
@@ -927,12 +1153,21 @@ export default function LiveTTSDemo({
     }
   };
 
-  const handlePlayOrResume = async () => {
+  const handlePlayFromStartOrActive = async () => {
+    if (playbackState === 'paused') {
+      await handleResume();
+      return;
+    }
+    const startIdx =
+      activeSentence >= 0 && activeSentence < sentences.length ? activeSentence : 0;
+    playFromSentence(startIdx, engineMode, voiceName, styleKey, language, false);
+  };
+
+  const handleResume = async () => {
     if (sentences.length === 0) {
       setErrorMessage('Tulis minimal satu kalimat terlebih dahulu untuk dibacakan.');
       return;
     }
-
     const currentIdx =
       activeSentence >= 0 && activeSentence < sentences.length ? activeSentence : 0;
 
@@ -960,6 +1195,7 @@ export default function LiveTTSDemo({
       const audio = audioRef.current;
       try {
         audio.playbackRate = speechRateRef.current;
+        audio.volume = volumeRef.current;
         audio.preservesPitch = true;
         setPlaybackState('playing');
         setStudioStatus('Sedang Membaca');
@@ -1006,6 +1242,45 @@ export default function LiveTTSDemo({
     }
   };
 
+  const handleSeek = (targetSeconds: number) => {
+    if (
+      engineMode !== 'studio_ai' ||
+      !audioRef.current ||
+      !Number.isFinite(audioRef.current.duration) ||
+      audioRef.current.duration <= 0
+    ) {
+      return;
+    }
+    const clamped = Math.max(0, Math.min(targetSeconds, audioRef.current.duration));
+    audioRef.current.currentTime = clamped;
+    setCurrentTimeSec(clamped);
+    const idx = findActiveSentenceIndex(
+      sentenceRanges,
+      clamped / audioRef.current.duration,
+    );
+    if (idx >= 0) setActiveSentence(idx);
+  };
+
+  const handleVolumeChange = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setVolume(clamped);
+    volumeRef.current = clamped;
+    if (audioRef.current) {
+      audioRef.current.volume = clamped;
+    }
+  };
+
+  const handlePrevSentence = () => {
+    const prevIdx = Math.max(0, (activeSentence > 0 ? activeSentence : 1) - 1);
+    playFromSentence(prevIdx);
+  };
+
+  const handleNextSentence = () => {
+    const base = activeSentence >= 0 ? activeSentence : 0;
+    const nextIdx = Math.min(Math.max(0, sentences.length - 1), base + 1);
+    playFromSentence(nextIdx);
+  };
+
   const handleRateChange = (newRate: number) => {
     setSpeechRate(newRate);
     speechRateRef.current = newRate;
@@ -1044,6 +1319,7 @@ export default function LiveTTSDemo({
   };
 
   const handleVoiceChange = (nextVoice: TTSVoiceName) => {
+    loadedPassageKeyRef.current = null;
     setVoiceName(nextVoice);
     if (playbackState === 'playing' || playbackState === 'loading') {
       const idx = activeSentence >= 0 ? activeSentence : 0;
@@ -1052,6 +1328,7 @@ export default function LiveTTSDemo({
   };
 
   const handleStyleChange = (nextStyle: TTSStyleKey) => {
+    loadedPassageKeyRef.current = null;
     setStyleKey(nextStyle);
     if (
       engineMode === 'studio_ai' &&
@@ -1060,6 +1337,12 @@ export default function LiveTTSDemo({
       const idx = activeSentence >= 0 ? activeSentence : 0;
       playFromSentence(idx, engineMode, voiceName, nextStyle, language);
     }
+  };
+
+  const handleExpressionChange = (nextExpr: TTSExpressionLevel) => {
+    loadedPassageKeyRef.current = null;
+    if (playbackState !== 'idle') stopPlayback();
+    setExpressionLevel(nextExpr);
   };
 
   const handleRefreshCache = () => {
@@ -1202,77 +1485,7 @@ export default function LiveTTSDemo({
         </div>
       </div>
 
-      {/* Voice Persona, Style & Free Tier Model Selectors */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-        <div>
-          <label
-            htmlFor="tts-free-model"
-            className="block text-xs font-semibold text-gray-700 mb-1"
-          >
-            Model Gemini Neural (Free Tier)
-          </label>
-          <select
-            id="tts-free-model"
-            value={ttsModel}
-            onChange={(e) => {
-              loadedPassageKeyRef.current = null;
-              if (playbackState !== 'idle') stopPlayback();
-              setTtsModel(e.target.value as FreeTierTtsModel);
-            }}
-            className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-          >
-            {FREE_TIER_TTS_MODELS.map((m) => (
-              <option key={m} value={m}>
-                {m === 'gemini-3.8-flash-lite-tts'
-                  ? 'gemini-3.8-flash-lite-tts (Utama)'
-                  : 'gemini-3.8-flash-tts (Alternatif)'}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="tts-voice-persona"
-            className="block text-xs font-semibold text-gray-700 mb-1"
-          >
-            Karakter Penutur (Voice Persona)
-          </label>
-          <select
-            id="tts-voice-persona"
-            value={voiceName}
-            onChange={(e) => handleVoiceChange(e.target.value as TTSVoiceName)}
-            className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-          >
-            {VOICE_PERSONAS.map((persona) => (
-              <option key={persona.voiceName} value={persona.voiceName}>
-                {persona.displayName} — {persona.roleLabel}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="tts-narration-style"
-            className="block text-xs font-semibold text-gray-700 mb-1"
-          >
-            Gaya Intonasi &amp; Prosodi
-          </label>
-          <select
-            id="tts-narration-style"
-            value={styleKey}
-            onChange={(e) => handleStyleChange(e.target.value as TTSStyleKey)}
-            className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-800 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-          >
-            {NARRATION_STYLES.map((style) => (
-              <option key={style.key} value={style.key}>
-                {style.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      {/* Voice/Model/Style/Expression & Pro Transport Player */}
 
       {/* Material Source Switcher */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -1368,89 +1581,42 @@ export default function LiveTTSDemo({
         </div>
       )}
 
-      {/* Audio Controls Bar */}
-      <div className="bg-slate-900 text-white p-4 rounded-xl shadow-md mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {playbackState !== 'playing' ? (
-            <button
-              type="button"
-              onClick={handlePlayOrResume}
-              disabled={playbackState === 'loading'}
-              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 active:scale-95 text-white font-bold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
-            >
-              {playbackState === 'loading' ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>{' '}
-                  Menghubungi Gemini AI...
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-play" aria-hidden="true"></i>{' '}
-                  {playbackState === 'paused' ? 'Lanjutkan' : 'Putar Narasi'}
-                </>
-              )}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handlePause}
-              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
-            >
-              <i className="fa-solid fa-pause" aria-hidden="true"></i> Jeda
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => playFromSentence(0)}
-            disabled={playbackState === 'loading'}
-            title="Putar ulang narasi dari kalimat pertama (memakai cache jika tersedia)"
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 active:scale-95 text-emerald-300 font-semibold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all border border-slate-700 cursor-pointer"
-          >
-            <i className="fa-solid fa-rotate-left" aria-hidden="true"></i> Putar Ulang
-          </button>
-
-          <button
-            type="button"
-            onClick={() => stopPlayback()}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 active:scale-95 text-gray-200 font-semibold rounded-lg text-xs md:text-sm flex items-center gap-1.5 transition-all border border-slate-700 cursor-pointer"
-          >
-            <i className="fa-solid fa-stop" aria-hidden="true"></i> Berhenti
-          </button>
-
-          {engineMode === 'studio_ai' && (
-            <button
-              type="button"
-              onClick={handleRefreshCache}
-              disabled={playbackState === 'loading'}
-              title="Force Refresh: membuat ulang audio dari Gemini (menggunakan 1 kuota harian)"
-              className="px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-sky-300 font-semibold rounded-lg text-xs flex items-center gap-1.5 transition-all border border-slate-700 cursor-pointer"
-            >
-              <i className="fa-solid fa-rotate" aria-hidden="true"></i> Perbarui Cache
-            </button>
-          )}
-        </div>
-
-        {/* Speech Rate Controls */}
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-gray-400 font-medium">Kecepatan:</span>
-          <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
-            {[0.8, 1.0, 1.2].map((rate) => (
-              <button
-                key={rate}
-                type="button"
-                onClick={() => handleRateChange(rate)}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                  speechRate === rate
-                    ? 'bg-emerald-500 text-white shadow-xs'
-                    : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                {rate}x
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* Pro Audio Controls Player */}
+      <div className="mb-4">
+        <TtsAudioPlayer
+          playbackState={playbackState}
+          statusMessage={statusMessage}
+          currentTimeSec={currentTimeSec}
+          durationSec={durationSec}
+          volume={volume}
+          speechRate={speechRate}
+          ttsModel={ttsModel}
+          voiceName={voiceName}
+          styleKey={styleKey}
+          expressionLevel={expressionLevel}
+          sentenceCount={sentences.length}
+          activeSentenceIndex={activeSentence}
+          onPlay={() => void handlePlayFromStartOrActive()}
+          onPause={handlePause}
+          onResume={() => void handleResume()}
+          onStop={() => stopPlayback()}
+          onReplay={() => playFromSentence(0)}
+          onPrevSentence={handlePrevSentence}
+          onNextSentence={handleNextSentence}
+          onSeek={handleSeek}
+          onVolumeChange={handleVolumeChange}
+          onRateChange={handleRateChange}
+          onModelChange={(m) => {
+            loadedPassageKeyRef.current = null;
+            if (playbackState !== 'idle') stopPlayback();
+            setTtsModel(m);
+          }}
+          onVoiceChange={handleVoiceChange}
+          onStyleChange={handleStyleChange}
+          onExpressionChange={handleExpressionChange}
+          onRefreshCache={engineMode === 'studio_ai' ? handleRefreshCache : undefined}
+          disableSeekAndVolume={engineMode === 'free_browser'}
+        />
       </div>
 
       {/* Quota Management Strip (D) */}
@@ -1480,6 +1646,18 @@ export default function LiveTTSDemo({
             <span className="font-medium text-slate-700">{freeTierStatusLabel}</span>
             <span className="text-slate-400">Model: {ttsModel}</span>
           </div>
+        </div>
+      )}
+
+      {engineMode === 'studio_ai' && (
+        <div className="mb-3">
+          <TtsDiagnosticsPanel
+            diagnostics={ttsDiagnostics}
+            serverHasApiKey={serverHasApiKey}
+            activeModel={ttsModel}
+            monitor={serverMonitor}
+            browserDecodeNote={browserDecodeNote}
+          />
         </div>
       )}
 

@@ -7,11 +7,13 @@ import {
 import {
   type VercelRequest,
   type VercelResponse,
+  applyCorsHeaders,
   readVercelJsonBody,
   sendVercelJson,
 } from '../src/utils/vercelHttp.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  applyCorsHeaders(req, res);
   res.setHeader('Cache-Control', 'no-store, private');
 
   if (req.method === 'OPTIONS') {

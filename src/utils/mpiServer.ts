@@ -29,6 +29,7 @@ import {
   detectThemeFromTopic,
   sanitizeVectorSceneSpec,
 } from './vectorIllustration.ts';
+import { detect3dScenePreset } from './scene3dSpec.ts';
 import {
   type PersistentQuotaState,
   markGoogleQuotaExhausted,
@@ -752,6 +753,8 @@ function sanitizeMpiLessonPayload(
     quiz,
     generatedByModel: meta.model,
     generatedAt: meta.nowMs,
+    illustrationEngine: '3d_animated',
+    scene3dPreset: detect3dScenePreset(meta.topic, meta.subjectLabel),
   };
 }
 

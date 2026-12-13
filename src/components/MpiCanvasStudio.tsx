@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type PromptInput,
   isCambridgeSelection,
@@ -10,10 +10,11 @@ import {
   type FreeTierTtsModel,
   TTS_DEFAULT_MODEL,
   TTS_PROMPT_VERSION,
+  type TTSExpressionLevel,
   type TTSLanguage,
+  type TTSStyleKey,
   type TTSVoiceName,
   type TtsUsageMonitorSnapshot,
-  VOICE_PERSONAS,
   buildTtsCacheKey,
   computeSentenceTimeRanges,
   findActiveSentenceIndex,
@@ -39,10 +40,22 @@ import {
 } from '../utils/vectorIllustration.ts';
 import {
   blobToDataUrl,
+  deletePersistentAudioClip,
   getPersistentAudioClip,
   savePersistentAudioClip,
 } from '../utils/ttsAudioCache.ts';
+import {
+  type TtsDiagnosticSnapshot,
+  concatenateWavBytes,
+  inspectAudioBlobForBrowser,
+  splitTextIntoTtsChunks,
+} from '../utils/ttsAudioUtils.ts';
+import { buildScene3dSpecFromConcept } from '../utils/scene3dSpec.ts';
 import VectorIllustrationRenderer from './VectorIllustrationRenderer.tsx';
+import TtsDiagnosticsPanel from './TtsDiagnosticsPanel.tsx';
+import TtsAudioPlayer, { type TtsScopeMode } from './TtsAudioPlayer.tsx';
+
+const LazyScene3DRenderer = React.lazy(() => import('./Scene3DRenderer.tsx'));
 
 interface MpiMonitorSnapshot {
   model: string;
@@ -198,14 +211,16 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   });
 
   const [activeConceptIdx, setActiveConceptIdx] = useState<number>(0);
+  const [visualMode, setVisualMode] = useState<'3d' | 'svg'>('3d');
+  const [webglFallbackNotice, setWebglFallbackNotice] = useState<string | null>(null);
   const [simValue, setSimValue] = useState<number>(lesson.simulation.initialValue ?? 50);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
 
-  // Generation & vector refresh state
+  // Generation & illustration state
   const [isGeneratingMpi, setIsGeneratingMpi] = useState<boolean>(false);
   const [mpiError, setMpiError] = useState<string | null>(null);
   const [mpiStatus, setMpiStatus] = useState<string>(
-    'Siap menyusun materi MPI + 3 ilustrasi vektor + audio Gemini Neural (Free Tier Resmi).',
+    'Siap menyusun materi MPI + 3 adegan animasi 3D EduZone + audio Gemini Neural (Free Tier Resmi).',
   );
   const [isRefreshingVector, setIsRefreshingVector] = useState<boolean>(false);
   const [showAuditDetails, setShowAuditDetails] = useState<boolean>(false);
@@ -213,12 +228,18 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   // Audio playback state (Gemini Neural TTS Free Tier)
   const [ttsModel, setTtsModel] = useState<FreeTierTtsModel>(TTS_DEFAULT_MODEL);
   const [voiceName, setVoiceName] = useState<TTSVoiceName>('Kore');
+  const [styleKey, setStyleKey] = useState<TTSStyleKey>('studio_narrator');
+  const [expressionLevel, setExpressionLevel] = useState<TTSExpressionLevel>('natural');
+  const [scopeMode, setScopeMode] = useState<TtsScopeMode>('full');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
+  const [volume, setVolume] = useState<number>(1.0);
+  const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
+  const [durationSec, setDurationSec] = useState<number>(0);
   const [audioState, setAudioState] = useState<'idle' | 'loading' | 'playing' | 'paused'>(
     'idle',
   );
   const [audioStatus, setAudioStatus] = useState<string>(
-    'Klik Putar Narasi MPI untuk mendengar suara Gemini Neural Free Tier.',
+    'Klik Play untuk mendengar suara Guru Gemini Neural Free Tier.',
   );
   const [audioError, setAudioError] = useState<string | null>(null);
   const [activeSentenceIdx, setActiveSentenceIdx] = useState<number>(-1);
@@ -226,9 +247,12 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   const [cachedAudioBytes, setCachedAudioBytes] = useState<number>(0);
   const [localCacheHits, setLocalCacheHits] = useState<number>(0);
 
-  // Quota & Audit snapshots from server
+  // Quota, Diagnostics & Audit snapshots from server
   const [ttsMonitor, setTtsMonitor] = useState<TtsUsageMonitorSnapshot | null>(null);
   const [mpiMonitor, setMpiMonitor] = useState<MpiMonitorSnapshot | null>(null);
+  const [serverHasApiKey, setServerHasApiKey] = useState<boolean | null>(null);
+  const [ttsDiagnostics, setTtsDiagnostics] = useState<TtsDiagnosticSnapshot | null>(null);
+  const [browserDecodeNote, setBrowserDecodeNote] = useState<string | null>(null);
   const [auditReport, setAuditReport] = useState<FreeTierAuditReport>(() =>
     buildFreeTierAuditReport(),
   );
@@ -240,12 +264,15 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const svgMarkupMapRef = useRef<Record<string, string>>({});
+  const posterMapRef = useRef<Record<string, string>>({});
   const audioBlobUrlRef = useRef<string | null>(null);
   const cachedAudioBlobRef = useRef<Blob | null>(null);
   const cachedAudioKeyRef = useRef<string | null>(null);
   const speechRateRef = useRef<number>(speechRate);
+  const volumeRef = useRef<number>(volume);
   const vectorVariantRef = useRef<Record<string, number>>({});
   speechRateRef.current = speechRate;
+  volumeRef.current = volume;
 
   // Sync cached or offline template when form topic or selected textModel changes
   useEffect(() => {
@@ -267,7 +294,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     setMpiError(null);
     setMpiStatus(
       cached
-        ? `Materi MPI (${cached.generatedByModel}) & 3 ilustrasi vektor dimuat dari cache lokal (0 panggilan API).`
+        ? `Materi MPI (${cached.generatedByModel}) & 3 adegan animasi 3D PixarArt dimuat dari cache lokal (0 panggilan API).`
         : `Menampilkan kerangka lokal siap pakai. Klik "Buat MPI Otomatis (Free Tier)" untuk mengisi materi dengan ${textModel}.`,
     );
   }, [lessonStorageKey, currentCacheKey, textModel, props.topic, subjectLabel, phaseLabel]);
@@ -288,12 +315,14 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             monitor?: TtsUsageMonitorSnapshot;
             mpiMonitor?: MpiMonitorSnapshot;
             freeTierAudit?: FreeTierAuditReport;
+            hasApiKey?: boolean;
           } | null,
         ) => {
           if (!active || !data) return;
           if (data.monitor) setTtsMonitor(data.monitor);
           if (data.mpiMonitor) setMpiMonitor(data.mpiMonitor);
           if (data.freeTierAudit) setAuditReport(data.freeTierAudit);
+          if (typeof data.hasApiKey === 'boolean') setServerHasApiKey(data.hasApiKey);
         },
       )
       .catch(() => {});
@@ -318,6 +347,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+    setCurrentTimeSec(0);
     setAudioState('idle');
     setActiveSentenceIdx(-1);
     if (reason) setAudioStatus(reason);
@@ -333,32 +363,54 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     };
   }, []);
 
-  const narrationSentences = useMemo(() => {
+  const activeConceptForNarration = lesson.concepts[activeConceptIdx] || lesson.concepts[0];
+  const fullNarrationSentences = useMemo(() => {
     const full = buildFullLessonNarration(lesson);
     return splitNarrationSentences(full);
   }, [lesson]);
+
+  const activeNarrationText = useMemo(() => {
+    if (scopeMode === 'segment' && activeConceptForNarration) {
+      return `${activeConceptForNarration.heading}. ${activeConceptForNarration.narrationText}`.trim();
+    }
+    return buildFullLessonNarration(lesson);
+  }, [scopeMode, activeConceptForNarration, lesson]);
+
+  const narrationSentences = useMemo(
+    () => splitNarrationSentences(activeNarrationText),
+    [activeNarrationText],
+  );
 
   const sentenceRanges = useMemo(
     () => computeSentenceTimeRanges(narrationSentences),
     [narrationSentences],
   );
 
+  const firstConceptStartIdx = useMemo(() => {
+    const titleAndApersepsi = splitNarrationSentences(
+      `${lesson.title} ${lesson.apersepsi}`,
+    );
+    return titleAndApersepsi.length;
+  }, [lesson.title, lesson.apersepsi]);
+
   // Hydrate persisted binary Blob TTS audio from IndexedDB when lesson or TTS options change (survives refresh)
   useEffect(() => {
     let active = true;
-    const fullText = buildFullLessonNarration(lesson);
     const cacheKey = buildTtsCacheKey({
-      text: fullText,
+      text: activeNarrationText,
       model: ttsModel,
       language,
       voiceName,
-      styleKey: 'studio_narrator',
+      styleKey,
+      expressionLevel,
       promptVersion: TTS_PROMPT_VERSION,
     });
     cachedAudioBlobRef.current = null;
     cachedAudioKeyRef.current = null;
     setHasLocalCachedAudio(false);
     setCachedAudioBytes(0);
+    setCurrentTimeSec(0);
+    setDurationSec(0);
     void getPersistentAudioClip(cacheKey).then((clip) => {
       if (!active) return;
       if (clip) {
@@ -372,14 +424,14 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
         );
       } else {
         setAudioStatus(
-          'Klik Putar Narasi MPI untuk mendengar suara Gemini Neural Free Tier.',
+          'Klik Play untuk mendengar suara Guru Gemini Neural Free Tier.',
         );
       }
     });
     return () => {
       active = false;
     };
-  }, [lesson, ttsModel, voiceName, language]);
+  }, [activeNarrationText, ttsModel, voiceName, styleKey, expressionLevel, language]);
 
   const handleGenerateMpi = async (forceRefresh = false) => {
     if (!props.topic.trim()) {
@@ -409,7 +461,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     setIsGeneratingMpi(true);
     setMpiError(null);
     setMpiStatus(
-      `Menghubungi Gemini Free Tier (${textModel}) untuk menyusun materi + 3 ilustrasi vektor...`,
+      `Menghubungi Gemini Free Tier (${textModel}) untuk menyusun materi + 3 adegan animasi 3D PixarArt...`,
     );
 
     try {
@@ -460,8 +512,8 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
       stopAllAudio('Materi MPI diperbarui. Klik Putar Narasi MPI.');
       setMpiStatus(
         data.cached
-          ? 'Materi MPI & ilustrasi vektor dimuat dari cache server (0 panggilan API baru).'
-          : `Berhasil! Materi MPI, 3 ilustrasi vektor, simulasi, dan kuis dibuat dengan ${textModel} (Free Tier).`,
+          ? 'Materi MPI & 3 adegan animasi 3D PixarArt dimuat dari cache server (0 panggilan API baru).'
+          : `Berhasil! Materi MPI, 3 adegan animasi 3D PixarArt, simulasi, dan kuis dibuat dengan ${textModel} (Free Tier).`,
       );
     } catch (err) {
       const msg =
@@ -597,16 +649,18 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     }
   };
 
-  const handlePlayMpiAudio = async (startSentenceIdx?: number) => {
-    const fullText = buildFullLessonNarration(lesson);
-    if (!fullText) return;
+  const handlePlayMpiAudio = async (startSentenceIdx?: number, forceRefresh = false) => {
+    const targetText = activeNarrationText;
+    if (!targetText) return;
 
     if (
       audioState === 'paused' &&
       startSentenceIdx === undefined &&
+      !forceRefresh &&
       audioRef.current?.src
     ) {
       audioRef.current.playbackRate = speechRateRef.current;
+      audioRef.current.volume = volumeRef.current;
       audioRef.current.preservesPitch = true;
       setAudioState('playing');
       setAudioStatus(`Melanjutkan narasi (${ttsModel})...`);
@@ -614,7 +668,46 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
       return;
     }
 
-    const effectiveStartIdx = startSentenceIdx ?? 0;
+    const effectiveStartIdx = Math.max(
+      0,
+      Math.min(startSentenceIdx ?? 0, Math.max(0, narrationSentences.length - 1)),
+    );
+
+    const cacheKey = buildTtsCacheKey({
+      text: targetText,
+      model: ttsModel,
+      language,
+      voiceName,
+      styleKey,
+      expressionLevel,
+      promptVersion: TTS_PROMPT_VERSION,
+    });
+
+    // Fast path: reuse already-loaded audio element for same cache key
+    if (
+      !forceRefresh &&
+      cachedAudioKeyRef.current === cacheKey &&
+      audioRef.current?.src &&
+      audioBlobUrlRef.current
+    ) {
+      const audio = audioRef.current;
+      audio.playbackRate = speechRateRef.current;
+      audio.volume = volumeRef.current;
+      audio.preservesPitch = true;
+      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+      const targetTime =
+        dur > 0 && sentenceRanges[effectiveStartIdx]
+          ? sentenceRanges[effectiveStartIdx].startRatio * dur
+          : 0;
+      audio.currentTime = targetTime;
+      setCurrentTimeSec(targetTime);
+      setActiveSentenceIdx(effectiveStartIdx);
+      setAudioError(null);
+      setAudioState('playing');
+      setAudioStatus(`Memutar ulang dari cache lokal (${ttsModel}) — 0 panggilan API.`);
+      await audio.play();
+      return;
+    }
 
     stopAllAudio();
     setAudioError(null);
@@ -622,115 +715,257 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     setActiveSentenceIdx(effectiveStartIdx);
     setAudioStatus(`Memeriksa cache audio Blob untuk ${ttsModel}...`);
 
-    const cacheKey = buildTtsCacheKey({
-      text: fullText,
-      model: ttsModel,
-      language,
-      voiceName,
-      styleKey: 'studio_narrator',
-      promptVersion: TTS_PROMPT_VERSION,
-    });
-
     try {
       let audioBlob: Blob | null =
-        cachedAudioKeyRef.current === cacheKey ? cachedAudioBlobRef.current : null;
+        !forceRefresh && cachedAudioKeyRef.current === cacheKey
+          ? cachedAudioBlobRef.current
+          : null;
       let usedCache = Boolean(audioBlob);
 
-      if (!audioBlob) {
+      if (!audioBlob && !forceRefresh) {
         const localCached = await getPersistentAudioClip(cacheKey);
         if (localCached) {
-          audioBlob = localCached.audioBlob;
-          usedCache = true;
+          const blobCheck = await inspectAudioBlobForBrowser(localCached.audioBlob);
+          if (blobCheck.valid) {
+            audioBlob = localCached.audioBlob;
+            usedCache = true;
+            setTtsDiagnostics({
+              backendOk: true,
+              hasValidApiKey: serverHasApiKey ?? true,
+              activeModel: localCached.metadata?.model || ttsModel,
+              quotaState: ttsMonitor?.googleQuotaState ?? 'unknown',
+              httpStatus: 200,
+              errorCode: null,
+              requestDurationMs: 0,
+              conversionStatus: 'native_wav',
+              sourceMimeType: localCached.mimeType,
+              outputMimeType: localCached.mimeType,
+              sampleRate: blobCheck.sampleRate ?? 24000,
+              channels: blobCheck.channels ?? 1,
+              bitsPerSample: 16,
+              durationSec: blobCheck.durationSec ?? null,
+              byteLength: blobCheck.byteLength,
+              playbackStatus: 'ready',
+              source: 'browser_cache',
+              timestamp: Date.now(),
+            });
+            setBrowserDecodeNote('Cache IndexedDB terverifikasi header RIFF/WAVE valid.');
+          } else {
+            await deletePersistentAudioClip(cacheKey);
+          }
         }
       }
 
       if (usedCache) {
         setLocalCacheHits((c) => c + 1);
       } else {
-        setAudioStatus(`Menghubungi Gemini Neural TTS Free Tier (${ttsModel})...`);
+        const textChunks = splitTextIntoTtsChunks(targetText, 1800);
+        const chunksToFetch =
+          textChunks.length > 0 ? textChunks : [targetText.slice(0, 1800)];
+
         const controller = new AbortController();
         abortControllerRef.current = controller;
 
-        const response = await fetch('/api/tts', {
-          method: 'POST',
-          credentials: 'include',
-          headers: buildApiHeaders(true),
-          signal: controller.signal,
-          body: JSON.stringify({
-            text: fullText.slice(0, 2000),
-            voiceName,
-            styleKey: 'studio_narrator',
-            language,
-            model: ttsModel,
-            isPublicContent: true,
-            responseFormat: 'binary',
-          }),
+        const wavParts: Uint8Array[] = [];
+        let lastUsedModel: string = ttsModel;
+        let allPartsCached = true;
+        let lastHeaderDiag: TtsDiagnosticSnapshot | undefined;
+        let finalMimeType = 'audio/wav';
+
+        for (let i = 0; i < chunksToFetch.length; i++) {
+          setAudioStatus(
+            chunksToFetch.length > 1
+              ? `Menghubungi Gemini Neural TTS Free Tier (${ttsModel}) — bagian ${i + 1}/${chunksToFetch.length}...`
+              : `Menghubungi Gemini Neural TTS Free Tier (${ttsModel})...`,
+          );
+
+          const response = await fetch('/api/tts', {
+            method: 'POST',
+            credentials: 'include',
+            headers: buildApiHeaders(true),
+            signal: controller.signal,
+            body: JSON.stringify({
+              text: chunksToFetch[i],
+              voiceName,
+              styleKey,
+              expressionLevel,
+              language,
+              model: ttsModel,
+              isPublicContent: true,
+              forceRefresh,
+              responseFormat: 'binary',
+            }),
+          });
+          if (response.status === 401) {
+            props.onUnauthorized?.();
+          }
+
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          const rawMonitorHeader = response.headers.get('x-eduzone-monitor');
+          const rawDiagHeader = response.headers.get('x-eduzone-tts-diag');
+          let headerDiag: TtsDiagnosticSnapshot | undefined;
+          if (rawMonitorHeader) {
+            try {
+              setTtsMonitor(JSON.parse(rawMonitorHeader) as TtsUsageMonitorSnapshot);
+            } catch {
+              // Ignore malformed header
+            }
+          }
+          if (rawDiagHeader) {
+            try {
+              headerDiag = JSON.parse(rawDiagHeader) as TtsDiagnosticSnapshot;
+              lastHeaderDiag = headerDiag;
+              setTtsDiagnostics(headerDiag);
+            } catch {
+              // Ignore malformed header
+            }
+          }
+
+          if (response.ok && contentType.startsWith('audio/')) {
+            const fetchedBlob = await response.blob();
+            const blobCheck = await inspectAudioBlobForBrowser(fetchedBlob);
+            if (!blobCheck.valid) {
+              setBrowserDecodeNote(blobCheck.reason || 'Format WAV tidak valid.');
+              if (headerDiag) {
+                setTtsDiagnostics({
+                  ...headerDiag,
+                  playbackStatus: 'decode_error',
+                  errorCode: 'INVALID_AUDIO_STREAM',
+                });
+              }
+              throw new Error(
+                blobCheck.reason || 'Server mengembalikan file audio yang tidak valid.',
+              );
+            }
+            lastUsedModel = response.headers.get('x-eduzone-model') || ttsModel;
+            const wasServerCached =
+              response.headers.get('x-eduzone-cached') === 'true';
+            const wasDeduped =
+              response.headers.get('x-eduzone-deduplicated') === 'true';
+            if (!wasServerCached && !wasDeduped) {
+              allPartsCached = false;
+            }
+            finalMimeType = fetchedBlob.type || contentType;
+            wavParts.push(new Uint8Array(await fetchedBlob.arrayBuffer()));
+          } else {
+            const rawText = await response.text();
+            const parsed = parseTtsApiResponse(response.status, response.ok, rawText);
+            if (parsed.monitor) setTtsMonitor(parsed.monitor);
+            if (parsed.diagnostics) {
+              lastHeaderDiag = parsed.diagnostics;
+              setTtsDiagnostics(parsed.diagnostics);
+            } else {
+              setTtsDiagnostics({
+                backendOk: response.status > 0 && response.status !== 404,
+                hasValidApiKey:
+                  response.status === 401 ||
+                  response.status === 403 ||
+                  parsed.errorCode === 'MISSING_API_KEY' ||
+                  parsed.errorCode === 'API_KEY_INVALID'
+                    ? false
+                    : serverHasApiKey ?? false,
+                activeModel: ttsModel,
+                quotaState:
+                  response.status === 429
+                    ? 'exhausted'
+                    : parsed.monitor?.googleQuotaState ?? 'unknown',
+                httpStatus: response.status,
+                errorCode: parsed.errorCode || `HTTP_${response.status}`,
+                requestDurationMs: 0,
+                conversionStatus: 'error',
+                sourceMimeType: null,
+                outputMimeType: null,
+                sampleRate: null,
+                channels: null,
+                bitsPerSample: null,
+                durationSec: null,
+                byteLength: null,
+                playbackStatus: 'api_error',
+                source: 'error',
+                timestamp: Date.now(),
+              });
+            }
+
+            if (!parsed.ok || !parsed.audioBase64) {
+              throw new Error(
+                parsed.error || 'Gagal memuat audio Gemini Neural TTS Free Tier.',
+              );
+            }
+
+            lastUsedModel = parsed.model || ttsModel;
+            if (!parsed.cached && !parsed.deduplicated) {
+              allPartsCached = false;
+            }
+            finalMimeType = parsed.mimeType || 'audio/wav';
+            const binStr = atob(parsed.audioBase64);
+            const bytes = new Uint8Array(binStr.length);
+            for (let b = 0; b < binStr.length; b++) {
+              bytes[b] = binStr.charCodeAt(b);
+            }
+            wavParts.push(bytes);
+          }
+        }
+
+        const stitchedWav =
+          wavParts.length === 1 ? wavParts[0] : concatenateWavBytes(wavParts);
+        const combinedBlob = new Blob([new Uint8Array(stitchedWav)], {
+          type: finalMimeType,
         });
-        if (response.status === 401) {
-          props.onUnauthorized?.();
-        }
-
-        const contentType = (response.headers.get('content-type') || '').toLowerCase();
-        const rawMonitorHeader = response.headers.get('x-eduzone-monitor');
-        if (rawMonitorHeader) {
-          try {
-            setTtsMonitor(JSON.parse(rawMonitorHeader) as TtsUsageMonitorSnapshot);
-          } catch {
-            // Ignore malformed header
-          }
-        }
-
-        if (response.ok && contentType.startsWith('audio/')) {
-          const fetchedBlob = await response.blob();
-          if (fetchedBlob.size === 0) {
-            throw new Error('Server mengembalikan file audio kosong.');
-          }
-          const usedModel = response.headers.get('x-eduzone-model') || ttsModel;
-          const wasServerCached = response.headers.get('x-eduzone-cached') === 'true';
-          const wasDeduped = response.headers.get('x-eduzone-deduplicated') === 'true';
-          usedCache = wasServerCached || wasDeduped;
-
-          await savePersistentAudioClip(
-            cacheKey,
-            fetchedBlob,
-            fetchedBlob.type || contentType,
-            {
-              text: fullText.slice(0, 2000),
-              voiceName,
-              styleKey: 'studio_narrator',
-              language,
-              model: usedModel,
-              isPublicContent: true,
-            },
+        const blobCheck = await inspectAudioBlobForBrowser(combinedBlob);
+        if (!blobCheck.valid) {
+          setBrowserDecodeNote(blobCheck.reason || 'Format WAV tidak valid.');
+          throw new Error(
+            blobCheck.reason || 'Audio gabungan tidak memiliki header WAV valid.',
           );
-          audioBlob = fetchedBlob;
-        } else {
-          const rawText = await response.text();
-          const parsed = parseTtsApiResponse(response.status, response.ok, rawText);
-          if (parsed.monitor) setTtsMonitor(parsed.monitor);
-
-          if (!parsed.ok || !parsed.audioBase64) {
-            throw new Error(
-              parsed.error || 'Gagal memuat audio Gemini Neural TTS Free Tier.',
-            );
-          }
-
-          const saved = await savePersistentAudioClip(
-            cacheKey,
-            parsed.audioBase64,
-            parsed.mimeType || 'audio/wav',
-            {
-              text: fullText.slice(0, 2000),
-              voiceName,
-              styleKey: 'studio_narrator',
-              language,
-              model: parsed.model || ttsModel,
-              isPublicContent: true,
-            },
-          );
-          audioBlob = saved?.audioBlob || null;
-          usedCache = Boolean(parsed.cached || parsed.deduplicated);
         }
+
+        usedCache = allPartsCached;
+        await savePersistentAudioClip(cacheKey, combinedBlob, finalMimeType, {
+          text: targetText,
+          voiceName,
+          styleKey,
+          language,
+          model: lastUsedModel,
+          isPublicContent: true,
+        });
+        audioBlob = combinedBlob;
+
+        setTtsDiagnostics(
+          lastHeaderDiag
+            ? {
+                ...lastHeaderDiag,
+                sampleRate: lastHeaderDiag.sampleRate ?? blobCheck.sampleRate ?? 24000,
+                channels: lastHeaderDiag.channels ?? blobCheck.channels ?? 1,
+                durationSec: blobCheck.durationSec ?? lastHeaderDiag.durationSec ?? null,
+                byteLength: blobCheck.byteLength,
+                playbackStatus: 'ready',
+              }
+            : {
+                backendOk: true,
+                hasValidApiKey: serverHasApiKey ?? true,
+                activeModel: lastUsedModel,
+                quotaState: ttsMonitor?.googleQuotaState ?? 'available',
+                httpStatus: 200,
+                errorCode: null,
+                requestDurationMs: 0,
+                conversionStatus: 'native_wav',
+                sourceMimeType: finalMimeType,
+                outputMimeType: finalMimeType,
+                sampleRate: blobCheck.sampleRate ?? 24000,
+                channels: blobCheck.channels ?? 1,
+                bitsPerSample: 16,
+                durationSec: blobCheck.durationSec ?? null,
+                byteLength: blobCheck.byteLength,
+                playbackStatus: 'ready',
+                source: usedCache ? 'server_cache' : 'gemini_api',
+                timestamp: Date.now(),
+              },
+        );
+        setBrowserDecodeNote(
+          `Header WAV valid (${blobCheck.sampleRate || 24000} Hz, ${blobCheck.channels || 1} kanal${
+            wavParts.length > 1 ? `, gabungan ${wavParts.length} segmen utuh` : ''
+          }).`,
+        );
       }
 
       if (!audioBlob) {
@@ -752,22 +987,44 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
       const audio = audioRef.current;
       audio.src = blobUrl;
       audio.playbackRate = speechRateRef.current;
+      audio.volume = volumeRef.current;
       audio.preservesPitch = true;
 
       const seekStart = () => {
+        const dur = Number.isFinite(audio.duration) ? audio.duration : null;
+        if (dur !== null) {
+          setDurationSec(dur);
+        }
+        setTtsDiagnostics((prev) =>
+          prev
+            ? {
+                ...prev,
+                durationSec: prev.durationSec ?? dur,
+                playbackStatus: 'decoded_ok',
+              }
+            : prev,
+        );
+        setBrowserDecodeNote(
+          dur
+            ? `Decode HTMLAudioElement sukses (${dur.toFixed(1)} detik).`
+            : 'Decode HTMLAudioElement sukses.',
+        );
         if (
           effectiveStartIdx > 0 &&
           sentenceRanges[effectiveStartIdx] &&
-          Number.isFinite(audio.duration)
+          dur !== null
         ) {
-          audio.currentTime =
-            sentenceRanges[effectiveStartIdx].startRatio * audio.duration;
+          const targetT = sentenceRanges[effectiveStartIdx].startRatio * dur;
+          audio.currentTime = targetT;
+          setCurrentTimeSec(targetT);
         }
       };
 
       audio.onloadedmetadata = seekStart;
       audio.ontimeupdate = () => {
         if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        setDurationSec(audio.duration);
+        setCurrentTimeSec(audio.currentTime);
         const idx = findActiveSentenceIndex(
           sentenceRanges,
           audio.currentTime / audio.duration,
@@ -775,14 +1032,23 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
         if (idx >= 0) setActiveSentenceIdx(idx);
       };
       audio.onended = () => {
-        stopAllAudio('Selesai membacakan seluruh materi MPI.');
+        stopAllAudio('Selesai membacakan materi MPI.');
       };
       audio.onerror = () => {
+        setTtsDiagnostics((prev) =>
+          prev
+            ? { ...prev, playbackStatus: 'decode_error', errorCode: 'AUDIO_ELEMENT_DECODE_ERROR' }
+            : prev,
+        );
+        setBrowserDecodeNote('HTMLAudioElement gagal mendekode file WAV.');
         setAudioError('Browser gagal memutar file audio WAV.');
         stopAllAudio('Gagal memutar audio.');
       };
 
       setAudioState('playing');
+      setTtsDiagnostics((prev) =>
+        prev ? { ...prev, playbackStatus: 'playing' } : prev,
+      );
       const kb = Math.max(1, Math.round(audioBlob.size / 1024));
       setAudioStatus(
         usedCache
@@ -808,34 +1074,205 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     setAudioStatus('Narasi MPI dijeda.');
   };
 
+  const handleResumeMpiAudio = async () => {
+    if (audioState !== 'paused') {
+      await handlePlayMpiAudio();
+      return;
+    }
+    if (!audioRef.current?.src) {
+      await handlePlayMpiAudio();
+      return;
+    }
+    audioRef.current.playbackRate = speechRateRef.current;
+    audioRef.current.volume = volumeRef.current;
+    audioRef.current.preservesPitch = true;
+    setAudioState('playing');
+    setAudioStatus(`Melanjutkan narasi (${ttsModel})...`);
+    await audioRef.current.play();
+  };
+
   const handleReplayMpiAudio = async () => {
     await handlePlayMpiAudio(0);
   };
 
-  const handleExportHtml = async () => {
-    let embeddedDataUrl: string | null = null;
-    if (cachedAudioBlobRef.current) {
-      try {
-        embeddedDataUrl = await blobToDataUrl(cachedAudioBlobRef.current);
-      } catch {
-        embeddedDataUrl = null;
-      }
+  const handleSeekMpiAudio = (targetSeconds: number) => {
+    if (!audioRef.current || !Number.isFinite(audioRef.current.duration) || audioRef.current.duration <= 0) {
+      return;
     }
-    const html = buildMpiStandaloneHtml(
-      lesson,
-      svgMarkupMapRef.current,
-      embeddedDataUrl,
+    const clamped = Math.max(0, Math.min(targetSeconds, audioRef.current.duration));
+    audioRef.current.currentTime = clamped;
+    setCurrentTimeSec(clamped);
+    const idx = findActiveSentenceIndex(
+      sentenceRanges,
+      clamped / audioRef.current.duration,
     );
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${lesson.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'eduzone-mpi'}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (idx >= 0) setActiveSentenceIdx(idx);
+  };
+
+  const handlePrevMpiSentence = () => {
+    const prevIdx = Math.max(0, (activeSentenceIdx > 0 ? activeSentenceIdx : 1) - 1);
+    void handlePlayMpiAudio(prevIdx);
+  };
+
+  const handleNextMpiSentence = () => {
+    const base = activeSentenceIdx >= 0 ? activeSentenceIdx : 0;
+    const nextIdx = Math.min(Math.max(0, narrationSentences.length - 1), base + 1);
+    void handlePlayMpiAudio(nextIdx);
+  };
+
+  const handleVolumeMpiChange = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setVolume(clamped);
+    volumeRef.current = clamped;
+    if (audioRef.current) {
+      audioRef.current.volume = clamped;
+    }
+  };
+
+  const handleRateMpiChange = (nextRate: number) => {
+    setSpeechRate(nextRate);
+    speechRateRef.current = nextRate;
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextRate;
+      audioRef.current.preservesPitch = true;
+    }
+  };
+
+  const [isExportingHtml, setIsExportingHtml] = useState<boolean>(false);
+
+  const handleExportHtml = async () => {
+    setIsExportingHtml(true);
+    let embeddedDataUrl: string | null = null;
+    try {
+      let blobToEmbed = cachedAudioBlobRef.current;
+
+      if (!blobToEmbed && activeNarrationText) {
+        const exportCacheKey = buildTtsCacheKey({
+          text: activeNarrationText,
+          model: ttsModel,
+          language,
+          voiceName,
+          styleKey,
+          expressionLevel,
+          promptVersion: TTS_PROMPT_VERSION,
+        });
+        const cachedClip = await getPersistentAudioClip(exportCacheKey).catch(() => null);
+        if (cachedClip?.audioBlob) {
+          blobToEmbed = cachedClip.audioBlob;
+          cachedAudioBlobRef.current = cachedClip.audioBlob;
+          cachedAudioKeyRef.current = exportCacheKey;
+          setHasLocalCachedAudio(true);
+          setCachedAudioBytes(cachedClip.sizeBytes);
+        } else {
+          setMpiStatus(`Menyiapkan narasi Studio AI (${ttsModel}) untuk disematkan ke file HTML...`);
+          const exportChunks = splitTextIntoTtsChunks(activeNarrationText, 1800);
+          const chunksToFetch = exportChunks.length > 0 ? exportChunks : [activeNarrationText.slice(0, 1800)];
+          const exportWavParts: Uint8Array[] = [];
+          let exportMime = 'audio/wav';
+          for (const chunkText of chunksToFetch) {
+            const ttsRes = await fetch('/api/tts', {
+              method: 'POST',
+              credentials: 'include',
+              headers: buildApiHeaders(true),
+              body: JSON.stringify({
+                text: chunkText,
+                voiceName,
+                styleKey,
+                expressionLevel,
+                language,
+                model: ttsModel,
+                isPublicContent: true,
+                forceRefresh: false,
+                responseFormat: 'binary',
+              }),
+            });
+            if (!ttsRes.ok || !(ttsRes.headers.get('content-type') || '').toLowerCase().startsWith('audio/')) {
+              exportWavParts.length = 0;
+              break;
+            }
+            const partBlob = await ttsRes.blob();
+            const partCheck = await inspectAudioBlobForBrowser(partBlob);
+            if (!partCheck.valid) {
+              exportWavParts.length = 0;
+              break;
+            }
+            exportMime = partBlob.type || 'audio/wav';
+            exportWavParts.push(new Uint8Array(await partBlob.arrayBuffer()));
+          }
+          if (exportWavParts.length > 0) {
+            const mergedWav =
+              exportWavParts.length === 1
+                ? exportWavParts[0]
+                : concatenateWavBytes(exportWavParts);
+            const fetchedBlob = new Blob([new Uint8Array(mergedWav)], { type: exportMime });
+            const check = await inspectAudioBlobForBrowser(fetchedBlob);
+            if (check.valid) {
+              blobToEmbed = fetchedBlob;
+              cachedAudioBlobRef.current = fetchedBlob;
+              cachedAudioKeyRef.current = exportCacheKey;
+              setHasLocalCachedAudio(true);
+              setCachedAudioBytes(fetchedBlob.size);
+              await savePersistentAudioClip(
+                exportCacheKey,
+                fetchedBlob,
+                exportMime,
+                {
+                  text: activeNarrationText,
+                  voiceName,
+                  styleKey,
+                  language,
+                  model: ttsModel,
+                  isPublicContent: true,
+                },
+              ).catch(() => {});
+            }
+          }
+        }
+      }
+
+      if (blobToEmbed) {
+        embeddedDataUrl = await blobToDataUrl(blobToEmbed).catch(() => null);
+      }
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const html = buildMpiStandaloneHtml(
+        lesson,
+        svgMarkupMapRef.current,
+        embeddedDataUrl,
+        posterMapRef.current,
+        origin,
+      );
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${lesson.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'eduzone-mpi'}.html`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMpiStatus(
+        embeddedDataUrl
+          ? 'File HTML MPI berhasil diunduh lengkap dengan audio Studio AI Gemini Neural & poster 3D PixarArt!'
+          : 'File HTML MPI diunduh (Mode Online Bridge Studio AI aktif saat terhubung internet).',
+      );
+    } finally {
+      setIsExportingHtml(false);
+    }
   };
 
   const activeConcept = lesson.concepts[activeConceptIdx] || lesson.concepts[0];
+  const activeScene3dSpec = useMemo(() => {
+    if (!activeConcept) return null;
+    return buildScene3dSpecFromConcept({
+      title: activeConcept.heading,
+      subtitle: activeConcept.visualFocus,
+      sceneHint: activeConcept.sceneHint,
+      topic: lesson.title || props.topic || 'Pembelajaran Interaktif',
+      subject: lesson.subjectLabel,
+      conceptIndex: activeConceptIdx,
+      vectorScene: activeConcept.vectorScene,
+    });
+  }, [activeConcept, activeConceptIdx, lesson.title, lesson.subjectLabel, props.topic]);
+
   const currentOutcome = useMemo(() => {
     let matched = lesson.simulation.outcomes[0];
     for (const o of lesson.simulation.outcomes) {
@@ -852,13 +1289,6 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     return correct;
   }, [lesson.quiz, selectedAnswers]);
 
-  const firstConceptStartIdx = useMemo(() => {
-    const titleAndApersepsi = splitNarrationSentences(
-      `${lesson.title} ${lesson.apersepsi}`,
-    );
-    return titleAndApersepsi.length;
-  }, [lesson.title, lesson.apersepsi]);
-
   return (
     <div className="glass-panel rounded-2xl shadow-xl p-5 md:p-6 flex flex-col gap-5 border-t-4 border-t-purple-600">
       {/* Top Studio Control Header */}
@@ -869,7 +1299,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             MPI Canvas Langsung (Free Tier Resmi)
           </h2>
           <p className="text-xs text-gray-600 mt-1">
-            Materi teks (<code className="font-semibold">{textModel}</code>), audio biner IndexedDB (<code className="font-semibold">{ttsModel}</code>), &amp; AI Vector Engine lokal — tanpa API berbayar.
+            Materi teks (<code className="font-semibold">{textModel}</code>), audio biner IndexedDB (<code className="font-semibold">{ttsModel}</code>), &amp; <strong>EduZone 3D Animated Engine</strong> (Three.js PBR) — tanpa API berbayar.
           </p>
         </div>
 
@@ -924,10 +1354,11 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
           <button
             type="button"
             onClick={() => void handleExportHtml()}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+            disabled={isExportingHtml}
+            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
           >
-            <i className="fa-solid fa-file-arrow-down" aria-hidden="true"></i>
-            Unduh MPI HTML
+            <i className={`fa-solid ${isExportingHtml ? 'fa-spinner fa-spin' : 'fa-file-arrow-down'}`} aria-hidden="true"></i>
+            {isExportingHtml ? 'Menyiapkan HTML...' : 'Unduh MPI HTML'}
           </button>
         </div>
       </div>
@@ -944,10 +1375,10 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
               className="text-emerald-900 font-normal"
               title={auditReport.quotaEstimate.quotaIndicatorMeaning}
             >
-              Pengaman App (Materi/Vektor):{' '}
+              Pengaman App (Materi/Adegan):{' '}
               <strong>
                 {mpiMonitor
-                  ? `${mpiMonitor.remainingDailyRequests}/${mpiMonitor.dailyRequestLimit}`
+                  ? `${mpiMonitor.remainingDailyRequests ?? mpiMonitor.dailyRequestLimit ?? 15}/${mpiMonitor.dailyRequestLimit ?? 15}`
                   : '15/15'}
               </strong>{' '}
               tersisa
@@ -959,8 +1390,8 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
               Pengaman App (TTS):{' '}
               <strong>
                 {ttsMonitor
-                  ? `${ttsMonitor.remainingDailyRequests}/${ttsMonitor.dailyRequestLimit}`
-                  : '8/8'}
+                  ? `${ttsMonitor.remainingDailyRequests ?? ttsMonitor.dailyRequestLimit ?? 25}/${ttsMonitor.dailyRequestLimit ?? 25}`
+                  : '25/25'}
               </strong>{' '}
               tersisa
             </span>
@@ -993,7 +1424,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             {ttsMonitor?.googleQuotaState === 'exhausted'
               ? 'Kuota Gemini Neural TTS sedang habis sementara (429).'
               : ''}{' '}
-            Materi tersimpan, audio IndexedDB, dan AI Vector Illustration Engine tetap dapat diputar tanpa biaya.
+            Materi tersimpan, audio IndexedDB, dan EduZone 3D Animated Engine tetap dapat berjalan tanpa biaya.
           </div>
         )}
 
@@ -1114,138 +1545,66 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
 
       <p className="text-xs text-slate-600 italic">{mpiStatus}</p>
 
-      {/* Integrated Gemini Neural TTS Bar */}
-      <div className="p-4 rounded-xl bg-slate-900 text-white space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {audioState !== 'playing' ? (
-              <button
-                type="button"
-                onClick={() =>
-                  void handlePlayMpiAudio(audioState === 'paused' ? undefined : 0)
-                }
-                disabled={audioState === 'loading'}
-                className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <i
-                  className={`fa-solid ${audioState === 'loading' ? 'fa-spinner fa-spin' : 'fa-play'}`}
-                  aria-hidden="true"
-                ></i>
-                {audioState === 'loading'
-                  ? 'Menghubungi TTS...'
-                  : audioState === 'paused'
-                    ? 'Lanjutkan'
-                    : 'Putar Narasi MPI'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handlePauseMpiAudio}
-                className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <i className="fa-solid fa-pause" aria-hidden="true"></i>
-                Jeda
-              </button>
-            )}
+      {/* Integrated Gemini Neural TTS Professional Player */}
+      <div className="space-y-3">
+        <TtsAudioPlayer
+          playbackState={audioState}
+          statusMessage={audioStatus}
+          errorMessage={audioError}
+          currentTimeSec={currentTimeSec}
+          durationSec={durationSec}
+          volume={volume}
+          speechRate={speechRate}
+          ttsModel={ttsModel}
+          voiceName={voiceName}
+          styleKey={styleKey}
+          expressionLevel={expressionLevel}
+          scopeMode={scopeMode}
+          onScopeModeChange={(nextScope) => {
+            stopAllAudio();
+            setScopeMode(nextScope);
+          }}
+          sentenceCount={narrationSentences.length}
+          activeSentenceIndex={activeSentenceIdx}
+          cachedBlobBytes={cachedAudioBytes}
+          hasLocalCachedAudio={hasLocalCachedAudio}
+          onPlay={() => void handlePlayMpiAudio(0)}
+          onPause={handlePauseMpiAudio}
+          onResume={() => void handleResumeMpiAudio()}
+          onStop={() => stopAllAudio('Audio dihentikan.')}
+          onReplay={() => void handleReplayMpiAudio()}
+          onPrevSentence={handlePrevMpiSentence}
+          onNextSentence={handleNextMpiSentence}
+          onSeek={handleSeekMpiAudio}
+          onVolumeChange={handleVolumeMpiChange}
+          onRateChange={handleRateMpiChange}
+          onModelChange={(m) => {
+            stopAllAudio();
+            setTtsModel(m);
+          }}
+          onVoiceChange={(v) => {
+            stopAllAudio();
+            setVoiceName(v);
+          }}
+          onStyleChange={(s) => {
+            stopAllAudio();
+            setStyleKey(s);
+          }}
+          onExpressionChange={(ex) => {
+            stopAllAudio();
+            setExpressionLevel(ex);
+          }}
+          onRefreshCache={() => void handlePlayMpiAudio(0, true)}
+          onRetry={() => void handlePlayMpiAudio(0)}
+        />
 
-            <button
-              type="button"
-              onClick={() => void handleReplayMpiAudio()}
-              disabled={audioState === 'loading'}
-              title="Putar ulang narasi dari awal tanpa membuat ulang audio"
-              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-emerald-300 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 cursor-pointer"
-            >
-              <i className="fa-solid fa-rotate-left" aria-hidden="true"></i>
-              Putar Ulang
-            </button>
-
-            <button
-              type="button"
-              onClick={() => stopAllAudio('Audio dihentikan.')}
-              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 cursor-pointer"
-            >
-              Berhenti
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              aria-label="Pilih Model Free Tier TTS"
-              value={ttsModel}
-              onChange={(e) => setTtsModel(e.target.value as FreeTierTtsModel)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium outline-none"
-            >
-              {FREE_TIER_TTS_MODELS.map((m) => (
-                <option key={m} value={m}>
-                  {m === 'gemini-3.8-flash-lite-tts'
-                    ? `${m} (Utama Free Tier)`
-                    : `${m} (Alternatif Free Tier)`}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Pilih Karakter Suara MPI"
-              value={voiceName}
-              onChange={(e) => setVoiceName(e.target.value as TTSVoiceName)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium outline-none"
-            >
-              {VOICE_PERSONAS.map((v) => (
-                <option key={v.voiceName} value={v.voiceName}>
-                  {v.displayName}
-                </option>
-              ))}
-            </select>
-
-            <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
-              {[0.8, 1.0, 1.2].map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => {
-                    setSpeechRate(rate);
-                    if (audioRef.current) {
-                      audioRef.current.playbackRate = rate;
-                      audioRef.current.preservesPitch = true;
-                    }
-                  }}
-                  className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
-                    speechRate === rate ? 'bg-emerald-500 text-white' : 'text-slate-400'
-                  }`}
-                >
-                  {rate}x
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
-          <span>{audioStatus}</span>
-          {hasLocalCachedAudio && (
-            <span className="px-2 py-0.5 rounded bg-emerald-900/70 border border-emerald-600 text-emerald-200 font-semibold">
-              IndexedDB Blob ({Math.max(1, Math.round(cachedAudioBytes / 1024))} KB)
-            </span>
-          )}
-        </div>
-
-        {audioError && (
-          <div
-            role="alert"
-            className="p-2.5 rounded-lg bg-red-950/80 border border-red-700 text-red-100 text-xs flex flex-wrap items-center justify-between gap-2"
-          >
-            <span>
-              <strong>Hard Free Mode — Proses TTS Dihentikan:</strong> {audioError}
-            </span>
-            <button
-              type="button"
-              onClick={() => void handlePlayMpiAudio(0)}
-              className="px-2.5 py-1 rounded bg-indigo-500 hover:bg-indigo-600 text-white font-semibold cursor-pointer"
-            >
-              Coba Lagi
-            </button>
-          </div>
-        )}
+        <TtsDiagnosticsPanel
+          diagnostics={ttsDiagnostics}
+          serverHasApiKey={serverHasApiKey}
+          activeModel={ttsModel}
+          monitor={ttsMonitor}
+          browserDecodeNote={browserDecodeNote}
+        />
       </div>
 
       {/* Interactive MPI Canvas Lesson Body */}
@@ -1261,24 +1620,28 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             </span>
           </div>
           <h3
-            onClick={() => handlePlayMpiAudio(0)}
+            onClick={() => {
+              if (scopeMode === 'full') void handlePlayMpiAudio(0);
+            }}
             className={`text-lg font-extrabold text-indigo-950 p-1.5 rounded-lg cursor-pointer transition-colors ${
-              activeSentenceIdx === 0 ? 'bg-amber-200 ring-2 ring-amber-400' : ''
+              scopeMode === 'full' && activeSentenceIdx === 0 ? 'bg-amber-200 ring-2 ring-amber-400' : ''
             }`}
           >
             {lesson.title}
           </h3>
           <p
-            onClick={() => handlePlayMpiAudio(1)}
+            onClick={() => {
+              if (scopeMode === 'full') void handlePlayMpiAudio(1);
+            }}
             className={`text-sm text-slate-700 leading-relaxed p-1.5 rounded-lg cursor-pointer transition-colors ${
-              activeSentenceIdx === 1 ? 'bg-amber-200 ring-2 ring-amber-400' : ''
+              scopeMode === 'full' && activeSentenceIdx === 1 ? 'bg-amber-200 ring-2 ring-amber-400' : ''
             }`}
           >
             {lesson.apersepsi}
           </p>
         </div>
 
-        {/* Concept Tabs + AI Vector Illustration */}
+        {/* Concept Tabs + EduZone 3D Animated Illustration Engine (Default) / SVG Diagram Toggle */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -1298,36 +1661,103 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={handleRefreshConceptVector}
-              disabled={isRefreshingVector}
-              className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
-            >
-              <i
-                className={`fa-solid ${isRefreshingVector ? 'fa-spinner fa-spin' : 'fa-paintbrush'}`}
-                aria-hidden="true"
-              ></i>
-              {isRefreshingVector ? 'Memperbarui...' : 'Perbarui Ilustrasi Vektor'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-300 text-xs">
+                <button
+                  type="button"
+                  data-testid="visual-mode-3d"
+                  onClick={() => setVisualMode('3d')}
+                  className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                    visualMode === '3d'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  Animasi 3D (Default)
+                </button>
+                <button
+                  type="button"
+                  data-testid="visual-mode-svg"
+                  onClick={() => setVisualMode('svg')}
+                  className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                    visualMode === 'svg'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  Diagram SVG
+                </button>
+              </div>
+
+              {visualMode === 'svg' && (
+                <button
+                  type="button"
+                  onClick={handleRefreshConceptVector}
+                  disabled={isRefreshingVector}
+                  className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                >
+                  <i
+                    className={`fa-solid ${isRefreshingVector ? 'fa-spinner fa-spin' : 'fa-paintbrush'}`}
+                    aria-hidden="true"
+                  ></i>
+                  {isRefreshingVector ? 'Memperbarui...' : 'Perbarui Ilustrasi Vektor'}
+                </button>
+              )}
+            </div>
           </div>
+
+          {webglFallbackNotice && (
+            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+              {webglFallbackNotice}
+            </div>
+          )}
 
           {activeConcept && (
             <div className="space-y-3">
-              <VectorIllustrationRenderer
-                scene={activeConcept.vectorScene}
-                onSvgMarkupReady={(markup) => {
-                  svgMarkupMapRef.current[activeConcept.id] = markup;
-                }}
-              />
+              {visualMode === '3d' && activeScene3dSpec ? (
+                <Suspense
+                  fallback={
+                    <div className="h-[320px] rounded-xl border border-slate-200 bg-sky-50 flex flex-col items-center justify-center gap-2 text-xs text-slate-600">
+                      <i className="fa-solid fa-cubes fa-spin text-indigo-600 text-lg" aria-hidden="true"></i>
+                      <span>Memuat Adegan Animasi 3D EduZone...</span>
+                    </div>
+                  }
+                >
+                  <LazyScene3DRenderer
+                    spec={activeScene3dSpec}
+                    conceptId={activeConcept.id}
+                    isSpeaking={audioState === 'playing'}
+                    onPosterReady={(cid, dataUrl) => {
+                      posterMapRef.current[cid] = dataUrl;
+                    }}
+                    onWebglUnavailable={() => {
+                      setWebglFallbackNotice(
+                        'WebGL tidak tersedia di perangkat ini — otomatis beralih ke mode Diagram Vektor SVG.',
+                      );
+                      setVisualMode('svg');
+                    }}
+                  />
+                </Suspense>
+              ) : (
+                <VectorIllustrationRenderer
+                  scene={activeConcept.vectorScene}
+                  onSvgMarkupReady={(markup) => {
+                    svgMarkupMapRef.current[activeConcept.id] = markup;
+                  }}
+                />
+              )}
 
               <div
                 onClick={() =>
-                  handlePlayMpiAudio(firstConceptStartIdx + activeConceptIdx * 2)
+                  handlePlayMpiAudio(
+                    scopeMode === 'segment' ? 0 : firstConceptStartIdx + activeConceptIdx * 2,
+                  )
                 }
                 className={`p-4 rounded-xl border transition-colors cursor-pointer ${
-                  activeSentenceIdx >= firstConceptStartIdx + activeConceptIdx * 2 &&
-                  activeSentenceIdx <= firstConceptStartIdx + activeConceptIdx * 2 + 1
+                  (scopeMode === 'segment' && activeSentenceIdx >= 0) ||
+                  (scopeMode === 'full' &&
+                    activeSentenceIdx >= firstConceptStartIdx + activeConceptIdx * 2 &&
+                    activeSentenceIdx <= firstConceptStartIdx + activeConceptIdx * 2 + 1)
                     ? 'bg-amber-100 border-amber-400'
                     : 'bg-white border-slate-200'
                 }`}
@@ -1452,9 +1882,13 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
 
         {/* Summary */}
         <div
-          onClick={() => handlePlayMpiAudio(narrationSentences.length - 1)}
+          onClick={() => {
+            if (scopeMode === 'full') {
+              void handlePlayMpiAudio(fullNarrationSentences.length - 1);
+            }
+          }}
           className={`p-3.5 rounded-xl border text-xs md:text-sm cursor-pointer ${
-            activeSentenceIdx === narrationSentences.length - 1
+            scopeMode === 'full' && activeSentenceIdx === fullNarrationSentences.length - 1
               ? 'bg-amber-100 border-amber-400 text-slate-900'
               : 'bg-slate-50 border-slate-200 text-slate-700'
           }`}

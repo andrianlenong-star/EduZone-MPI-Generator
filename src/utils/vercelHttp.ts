@@ -9,6 +9,23 @@ export interface VercelResponse extends ServerResponse {
   json?: (data: unknown) => void;
 }
 
+export function applyCorsHeaders(
+  _req: Pick<IncomingMessage, 'headers'>,
+  res: ServerResponse,
+): void {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, X-Requested-With',
+  );
+  res.setHeader(
+    'Access-Control-Expose-Headers',
+    'Content-Type, Content-Length, X-EduZone-Cached, X-EduZone-Deduplicated, X-EduZone-Model, X-EduZone-Monitor, X-EduZone-Tts-Diag',
+  );
+  res.setHeader('Access-Control-Max-Age', '86400');
+}
+
 export function sendVercelJson(
   res: VercelResponse,
   statusCode: number,

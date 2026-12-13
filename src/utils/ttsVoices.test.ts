@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PLAYBACK_SPEED_PRESETS,
+  VOICE_PERSONAS,
   buildSpeechStyleInstruction,
   buildTtsCacheKey,
   computeSentenceTimeRanges,
   detectTextLanguage,
   findActiveSentenceIndex,
+  formatAudioClock,
   getPersonaBrowserPitch,
   normalizeBcp47Lang,
   parseRetryDelaySeconds,
@@ -257,6 +260,53 @@ test('detectTextLanguage and splitBilingualSegments handle English, Indonesian, 
   );
   assert.equal(androidEn?.name, 'English United States');
 });
+
+test('VOICE_PERSONAS expose gender labels, PLAYBACK_SPEED_PRESETS cover 0.75x-1.5x, expressionLevel changes style & cache key, and formatAudioClock formats mm:ss', () => {
+  assert.ok(VOICE_PERSONAS.some((p) => p.genderLabel === 'Perempuan'));
+  assert.ok(VOICE_PERSONAS.some((p) => p.genderLabel === 'Laki-laki'));
+  assert.deepEqual([...PLAYBACK_SPEED_PRESETS], [0.75, 1.0, 1.25, 1.5]);
+
+  assert.equal(formatAudioClock(0), '00:00');
+  assert.equal(formatAudioClock(75), '01:15');
+  assert.equal(formatAudioClock(-4), '00:00');
+
+  const calmInst = buildSpeechStyleInstruction('studio_narrator', 'id-ID', 'calm');
+  const expInst = buildSpeechStyleInstruction('studio_narrator', 'id-ID', 'expressive');
+  assert.notEqual(calmInst, expInst);
+  assert.ok(calmInst.includes('Indonesian elementary school teacher'));
+
+  const validated = validateTtsRequestBody({
+    text: 'Mari belajar siklus air.',
+    voiceName: 'Kore',
+    styleKey: 'studio_narrator',
+    expressionLevel: 'expressive',
+    language: 'id-ID',
+  });
+  assert.equal(validated.ok, true);
+  if (validated.ok) {
+    assert.equal(validated.data.expressionLevel, 'expressive');
+  }
+
+  const kDefault = buildTtsCacheKey({
+    text: 'Halo',
+    model: 'gemini-3.8-flash-lite-tts',
+    language: 'id-ID',
+    voiceName: 'Kore',
+    styleKey: 'studio_narrator',
+    promptVersion: 'v2.2-natural-guru',
+  });
+  const kExp = buildTtsCacheKey({
+    text: 'Halo',
+    model: 'gemini-3.8-flash-lite-tts',
+    language: 'id-ID',
+    voiceName: 'Kore',
+    styleKey: 'studio_narrator',
+    expressionLevel: 'expressive',
+    promptVersion: 'v2.2-natural-guru',
+  });
+  assert.notEqual(kDefault, kExp);
+});
+
 
 
 

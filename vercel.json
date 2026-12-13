@@ -9,13 +9,13 @@
       "maxDuration": 15
     },
     "api/tts.ts": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "api/mpi.ts": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "api/illustration.ts": {
-      "maxDuration": 30
+      "maxDuration": 60
     }
   },
   "rewrites": [

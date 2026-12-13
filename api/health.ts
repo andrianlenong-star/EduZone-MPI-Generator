@@ -13,11 +13,18 @@ import { verifyTeacherRequest } from '../src/utils/teacherAuth.ts';
 import {
   type VercelRequest,
   type VercelResponse,
+  applyCorsHeaders,
   sendVercelJson,
 } from '../src/utils/vercelHttp.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  applyCorsHeaders(req, res);
   res.setHeader('Cache-Control', 'no-store, private');
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
   const auth = await verifyTeacherRequest(req);
   if (!auth.authenticated) {
     sendVercelJson(res, 200, {
@@ -39,6 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     model: TTS_MODEL,
     ttsModels: FREE_TIER_TTS_MODELS,
     mpiModel: MPI_DEFAULT_TEXT_MODEL,
+    defaultIllustrationEngine: '3d_animated',
     hasApiKey: sanitizeAndValidateGeminiApiKey(process.env.GEMINI_API_KEY).ok,
     monitor: ttsMonitor,
     mpiMonitor,

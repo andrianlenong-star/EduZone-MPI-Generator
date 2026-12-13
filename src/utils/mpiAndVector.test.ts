@@ -25,6 +25,7 @@ import {
   getMpiMonitorSnapshot,
   resetServerMpiStateForTesting,
 } from './mpiServer.ts';
+import { applyCorsHeaders } from './vercelHttp.ts';
 
 function createTempMpiStore(label: string): string {
   return path.join(
@@ -231,10 +232,36 @@ test('mpiServer generates full lesson & vector scenes in 1 call, caches 24h, enf
     assert.equal(lesson.concepts.length, 3);
     assert.ok(buildFullLessonNarration(lesson).includes('Mengenal Pecahan'));
 
-    // Standalone HTML export embeds SVG & simulation cleanly
-    const html = buildMpiStandaloneHtml(lesson, { c1: '<svg><circle /></svg>' });
+    // Standalone HTML export embeds SVG, dual Offline/Online 3D PixarArt mode, Studio AI Bridge & 7 audio controls cleanly
+    const html = buildMpiStandaloneHtml(
+      lesson,
+      { c1: '<svg><circle /></svg>' },
+      'data:audio/wav;base64,UklGRg==',
+      { c1: 'data:image/png;base64,iVBORw0KGgo=' },
+      'https://eduzone.example.com/',
+    );
     assert.ok(html.includes('Mengenal Pecahan'));
     assert.ok(html.includes('<svg><circle /></svg>'));
+    assert.ok(html.includes('poster-img poster-animated'));
+    assert.ok(html.includes('playMpiAudio()'));
+    assert.ok(html.includes('pauseMpiAudio()'));
+    assert.ok(html.includes('resumeMpiAudio()'));
+    assert.ok(html.includes('stopMpiAudio()'));
+    assert.ok(html.includes('replayMpiAudio()'));
+    assert.ok(html.includes('prevMpiSentence()'));
+    assert.ok(html.includes('nextMpiSentence()'));
+    assert.ok(html.includes('setMpiRate(0.75)'));
+    assert.ok(html.includes('setMpiRate(1.5)'));
+    assert.ok(html.includes('audio-seek'));
+    assert.ok(html.includes('audio-vol'));
+    assert.ok(html.includes('bootInteractive3D'));
+    assert.ok(html.includes('https://esm.sh/three@0.187.0'));
+    assert.ok(html.includes('RoomEnvironment.js'));
+    assert.ok(html.includes('OrbitControls.js'));
+    assert.ok(html.includes('mpi-bridge-panel'));
+    assert.ok(html.includes('https://eduzone.example.com'));
+    assert.ok(html.includes('performance.now()'));
+    assert.equal(html.includes('THREE.Clock'), false);
 
     // 3. Second identical call hits 24h server cache (0 new calls)
     const res2 = await generateMpiLesson(
@@ -281,4 +308,19 @@ test('mpiServer generates full lesson & vector scenes in 1 call, caches 24h, enf
   } finally {
     await fs.unlink(storePath).catch(() => {});
   }
+});
+
+test('applyCorsHeaders sets wildcard CORS with Bearer Authorization and safe exposed headers', () => {
+  const headers: Record<string, string> = {};
+  const mockRes = {
+    setHeader: (k: string, v: string) => {
+      headers[k] = v;
+    },
+  } as unknown as Parameters<typeof applyCorsHeaders>[1];
+  applyCorsHeaders({ headers: { origin: 'https://gemini.google.com' } }, mockRes);
+  assert.equal(headers['Access-Control-Allow-Origin'], '*');
+  assert.equal(headers['Access-Control-Allow-Credentials'], undefined);
+  assert.ok(headers['Access-Control-Allow-Headers'].includes('Authorization'));
+  assert.ok(headers['Access-Control-Allow-Headers'].includes('X-Requested-With'));
+  assert.ok(headers['Access-Control-Expose-Headers'].includes('X-EduZone-Cached'));
 });

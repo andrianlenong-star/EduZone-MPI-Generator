@@ -20,10 +20,16 @@ import {
   reserveDailyGeminiSlot,
   resetQuotaStoreFile,
 } from './ttsQuotaStore.ts';
+import {
+  type TtsConversionStatus,
+  type TtsDiagnosticSnapshot,
+  type TtsDiagnosticSource,
+  normalizeServerTtsAudio,
+} from './ttsAudioUtils.ts';
 
 export const TTS_MODEL = TTS_DEFAULT_MODEL;
 export const SERVER_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 jam
-export const DEFAULT_DAILY_REQUEST_LIMIT = 8;
+export const DEFAULT_DAILY_REQUEST_LIMIT = 25;
 const MAX_SERVER_AUDIO_CACHE = 50;
 
 // Estimasi biaya per 1 juta token untuk pemantauan anggaran (USD)
@@ -65,6 +71,12 @@ let cachedApiKey: string | undefined;
 interface CachedServerAudio {
   audioBuffer: Buffer;
   mimeType: string;
+  sourceMimeType: string;
+  conversionStatus: TtsConversionStatus;
+  sampleRate: number | null;
+  channels: number | null;
+  bitsPerSample: number | null;
+  durationSec: number | null;
   createdAt: number;
   expiresAt: number;
   inputTokens: number;
@@ -430,6 +442,46 @@ async function generateNaturalSpeechWithRetry(
   throw lastError;
 }
 
+function buildServerDiagnostics(params: {
+  hasValidApiKey: boolean;
+  activeModel: string;
+  monitor: TtsUsageMonitorSnapshot;
+  httpStatus: number;
+  errorCode: string | null;
+  requestDurationMs: number;
+  conversionStatus: TtsConversionStatus;
+  sourceMimeType: string | null;
+  outputMimeType: string | null;
+  sampleRate: number | null;
+  channels: number | null;
+  bitsPerSample: number | null;
+  durationSec: number | null;
+  byteLength: number | null;
+  source: TtsDiagnosticSource;
+  timestamp: number;
+}): TtsDiagnosticSnapshot {
+  return {
+    backendOk: true,
+    hasValidApiKey: params.hasValidApiKey,
+    activeModel: params.activeModel,
+    quotaState: params.monitor.googleQuotaState,
+    httpStatus: params.httpStatus,
+    errorCode: params.errorCode,
+    requestDurationMs: Math.max(0, Math.round(params.requestDurationMs)),
+    conversionStatus: params.conversionStatus,
+    sourceMimeType: params.sourceMimeType,
+    outputMimeType: params.outputMimeType,
+    sampleRate: params.sampleRate,
+    channels: params.channels,
+    bitsPerSample: params.bitsPerSample,
+    durationSec: params.durationSec,
+    byteLength: params.byteLength,
+    playbackStatus: params.httpStatus === 200 ? 'ready' : 'api_error',
+    source: params.source,
+    timestamp: params.timestamp,
+  };
+}
+
 export async function synthesizeSpeech(
   rawBody: unknown,
   options?: SynthesizeSpeechOptions,
@@ -442,44 +494,91 @@ export async function synthesizeSpeech(
     Boolean(rawBody && typeof rawBody === 'object') &&
     (rawBody as Record<string, unknown>).responseFormat === 'binary';
   const nowFn = options?.now || (() => Date.now());
+  const requestStartMs = Date.now();
   const nowMs = nowFn();
   const storePath = options?.quotaStorePath;
 
   const arrival = await recordRequestArrival(nowMs, storePath);
+  const requestedModel =
+    rawBody && typeof rawBody === 'object' && typeof (rawBody as Record<string, unknown>).model === 'string'
+      ? String((rawBody as Record<string, unknown>).model)
+      : TTS_MODEL;
 
   // Validasi API key dan input diperiksa SEBELUM menyentuh kuota Gemini (gagal sebelum Gemini tidak dihitung)
   const hasOverrideClient = Boolean(options && 'client' in options);
   const overrideClient = hasOverrideClient ? options?.client : undefined;
+  const serverHasValidKey = hasOverrideClient
+    ? Boolean(overrideClient)
+    : sanitizeAndValidateGeminiApiKey(process.env.GEMINI_API_KEY).ok;
+
   if (hasOverrideClient && !overrideClient) {
+    const monitor = buildMonitorSnapshotFromState(
+      arrival.state,
+      arrival.persistenceMode,
+      nowMs,
+      options,
+    );
     return {
       status: 500,
       payload: {
         errorCode: 'MISSING_API_KEY',
         error:
           'GEMINI_API_KEY belum diatur di server. Tambahkan GEMINI_API_KEY di Settings > Secrets atau Environment Variables hosting.',
-        monitor: buildMonitorSnapshotFromState(
-          arrival.state,
-          arrival.persistenceMode,
-          nowMs,
-          options,
-        ),
+        monitor,
+        diagnostics: buildServerDiagnostics({
+          hasValidApiKey: false,
+          activeModel: requestedModel,
+          monitor,
+          httpStatus: 500,
+          errorCode: 'MISSING_API_KEY',
+          requestDurationMs: Date.now() - requestStartMs,
+          conversionStatus: 'error',
+          sourceMimeType: null,
+          outputMimeType: null,
+          sampleRate: null,
+          channels: null,
+          bitsPerSample: null,
+          durationSec: null,
+          byteLength: null,
+          source: 'error',
+          timestamp: nowMs,
+        }),
       },
     };
   }
   if (!hasOverrideClient) {
     const keyCheck = sanitizeAndValidateGeminiApiKey(process.env.GEMINI_API_KEY);
     if (!keyCheck.ok) {
+      const monitor = buildMonitorSnapshotFromState(
+        arrival.state,
+        arrival.persistenceMode,
+        nowMs,
+        options,
+      );
       return {
         status: keyCheck.status,
         payload: {
           errorCode: keyCheck.errorCode,
           error: keyCheck.error,
-          monitor: buildMonitorSnapshotFromState(
-            arrival.state,
-            arrival.persistenceMode,
-            nowMs,
-            options,
-          ),
+          monitor,
+          diagnostics: buildServerDiagnostics({
+            hasValidApiKey: false,
+            activeModel: requestedModel,
+            monitor,
+            httpStatus: keyCheck.status,
+            errorCode: keyCheck.errorCode,
+            requestDurationMs: Date.now() - requestStartMs,
+            conversionStatus: 'error',
+            sourceMimeType: null,
+            outputMimeType: null,
+            sampleRate: null,
+            channels: null,
+            bitsPerSample: null,
+            durationSec: null,
+            byteLength: null,
+            source: 'error',
+            timestamp: nowMs,
+          }),
         },
       };
     }
@@ -487,17 +586,38 @@ export async function synthesizeSpeech(
 
   const validation = validateTtsRequestBody(rawBody);
   if (!validation.ok) {
+    const monitor = buildMonitorSnapshotFromState(
+      arrival.state,
+      arrival.persistenceMode,
+      nowMs,
+      options,
+    );
+    const errStatus = validation.status ?? 400;
+    const errCode = validation.errorCode ?? 'VALIDATION_ERROR';
     return {
-      status: validation.status ?? 400,
+      status: errStatus,
       payload: {
-        errorCode: validation.errorCode ?? 'VALIDATION_ERROR',
+        errorCode: errCode,
         error: validation.error,
-        monitor: buildMonitorSnapshotFromState(
-          arrival.state,
-          arrival.persistenceMode,
-          nowMs,
-          options,
-        ),
+        monitor,
+        diagnostics: buildServerDiagnostics({
+          hasValidApiKey: serverHasValidKey,
+          activeModel: requestedModel,
+          monitor,
+          httpStatus: errStatus,
+          errorCode: errCode,
+          requestDurationMs: Date.now() - requestStartMs,
+          conversionStatus: 'error',
+          sourceMimeType: null,
+          outputMimeType: null,
+          sampleRate: null,
+          channels: null,
+          bitsPerSample: null,
+          durationSec: null,
+          byteLength: null,
+          source: 'error',
+          timestamp: nowMs,
+        }),
       },
     };
   }
@@ -506,6 +626,7 @@ export async function synthesizeSpeech(
     text,
     voiceName,
     styleKey,
+    expressionLevel,
     language,
     model,
     promptVersion,
@@ -520,6 +641,7 @@ export async function synthesizeSpeech(
     language,
     voiceName,
     styleKey,
+    expressionLevel,
     promptVersion,
   });
 
@@ -534,6 +656,24 @@ export async function synthesizeSpeech(
         nowMs,
         options,
       );
+      const diagnostics = buildServerDiagnostics({
+        hasValidApiKey: serverHasValidKey,
+        activeModel: model,
+        monitor,
+        httpStatus: 200,
+        errorCode: null,
+        requestDurationMs: Date.now() - requestStartMs,
+        conversionStatus: cached.conversionStatus,
+        sourceMimeType: cached.sourceMimeType,
+        outputMimeType: cached.mimeType,
+        sampleRate: cached.sampleRate,
+        channels: cached.channels,
+        bitsPerSample: cached.bitsPerSample,
+        durationSec: cached.durationSec,
+        byteLength: cached.audioBuffer.byteLength,
+        source: 'server_cache',
+        timestamp: nowMs,
+      });
       return {
         status: 200,
         binaryBuffer: wantsBinary ? cached.audioBuffer : undefined,
@@ -547,6 +687,7 @@ export async function synthesizeSpeech(
           promptVersion,
           cached: true,
           monitor,
+          diagnostics,
         },
       };
     }
@@ -570,6 +711,19 @@ export async function synthesizeSpeech(
         nowFn(),
         options,
       );
+      const sharedDiag = sharedResult.payload.diagnostics as
+        | TtsDiagnosticSnapshot
+        | undefined;
+      const diagnostics = sharedDiag
+        ? {
+            ...sharedDiag,
+            source: (sharedResult.status === 200
+              ? 'deduplicated'
+              : 'error') as TtsDiagnosticSource,
+            requestDurationMs: Date.now() - requestStartMs,
+            monitor: undefined,
+          }
+        : undefined;
       if (wantsBinary && sharedResult.binaryBuffer) {
         return {
           status: sharedResult.status,
@@ -581,6 +735,7 @@ export async function synthesizeSpeech(
             promptVersion: sharedResult.payload.promptVersion,
             deduplicated: sharedResult.status === 200,
             monitor,
+            diagnostics,
           },
         };
       }
@@ -593,6 +748,7 @@ export async function synthesizeSpeech(
             : {}),
           deduplicated: sharedResult.status === 200,
           monitor,
+          diagnostics,
         },
       };
     }
@@ -624,32 +780,43 @@ export async function synthesizeSpeech(
         callTs,
         options,
       );
-      if (reservation.reason === 'APP_DAILY_LIMIT_REACHED') {
-        return {
-          status: 429,
-          payload: {
-            errorCode: 'APP_DAILY_LIMIT_REACHED',
-            error: `Batas penggunaan harian aplikasi tercapai (maksimal ${dailyRequestLimit} permintaan Gemini baru/hari untuk melindungi kuota Free Tier). Anda masih dapat memutar ulang audio dari Pustaka Audio / Cache.`,
-            monitor,
-          },
-        };
-      }
-      if (reservation.reason === 'APP_SPEND_CAP_REACHED') {
-        return {
-          status: 429,
-          payload: {
-            errorCode: 'APP_SPEND_CAP_REACHED',
-            error: `Batas pengaman pengeluaran harian aplikasi ($${dailySpendCapUsd.toFixed(2)} USD) telah tercapai.`,
-            monitor,
-          },
-        };
-      }
+      const code =
+        reservation.reason === 'APP_DAILY_LIMIT_REACHED'
+          ? 'APP_DAILY_LIMIT_REACHED'
+          : reservation.reason === 'APP_SPEND_CAP_REACHED'
+            ? 'APP_SPEND_CAP_REACHED'
+            : 'APP_RPM_LIMIT';
+      const errorMessage =
+        reservation.reason === 'APP_DAILY_LIMIT_REACHED'
+          ? `Batas penggunaan harian aplikasi tercapai (maksimal ${dailyRequestLimit} permintaan Gemini baru/hari untuk melindungi kuota Free Tier). Anda masih dapat memutar ulang audio dari Pustaka Audio / Cache.`
+          : reservation.reason === 'APP_SPEND_CAP_REACHED'
+            ? `Batas pengaman pengeluaran harian aplikasi ($${dailySpendCapUsd.toFixed(2)} USD) telah tercapai.`
+            : `Perlindungan laju permintaan aktif (maksimal ${rpmLimit} panggilan Gemini/menit). Tunggu sebentar lalu klik Coba Lagi.`;
+
       return {
         status: 429,
         payload: {
-          errorCode: 'APP_RPM_LIMIT',
-          error: `Perlindungan laju permintaan aktif (maksimal ${rpmLimit} panggilan Gemini/menit). Tunggu sebentar lalu klik Coba Lagi.`,
+          errorCode: code,
+          error: errorMessage,
           monitor,
+          diagnostics: buildServerDiagnostics({
+            hasValidApiKey: serverHasValidKey,
+            activeModel: model,
+            monitor,
+            httpStatus: 429,
+            errorCode: code,
+            requestDurationMs: Date.now() - requestStartMs,
+            conversionStatus: 'error',
+            sourceMimeType: null,
+            outputMimeType: null,
+            sampleRate: null,
+            channels: null,
+            bitsPerSample: null,
+            durationSec: null,
+            byteLength: null,
+            source: 'error',
+            timestamp: callTs,
+          }),
         },
       };
     }
@@ -660,17 +827,37 @@ export async function synthesizeSpeech(
         : await getTtsAiClient();
       if (!activeClient) {
         await releaseReservedGeminiSlot(callTs, nowFn(), storePath);
+        const monitor = await getTtsMonitorSnapshot(nowFn(), options);
         return {
           status: 500,
           payload: {
             errorCode: 'MISSING_API_KEY',
             error:
               'GEMINI_API_KEY belum diatur di server. Tambahkan GEMINI_API_KEY di Settings > Secrets atau Vercel Environment Variables.',
-            monitor: await getTtsMonitorSnapshot(nowFn(), options),
+            monitor,
+            diagnostics: buildServerDiagnostics({
+              hasValidApiKey: false,
+              activeModel: model,
+              monitor,
+              httpStatus: 500,
+              errorCode: 'MISSING_API_KEY',
+              requestDurationMs: Date.now() - requestStartMs,
+              conversionStatus: 'error',
+              sourceMimeType: null,
+              outputMimeType: null,
+              sampleRate: null,
+              channels: null,
+              bitsPerSample: null,
+              durationSec: null,
+              byteLength: null,
+              source: 'error',
+              timestamp: nowFn(),
+            }),
           },
         };
       }
 
+      const geminiStartMs = Date.now();
       const response = await generateNaturalSpeechWithRetry(
         activeClient,
         model,
@@ -678,21 +865,52 @@ export async function synthesizeSpeech(
         voiceName,
         styleInstruction,
       );
+      const geminiLatencyMs = Date.now() - geminiStartMs;
 
-      const inlineData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      const parts = response.candidates?.[0]?.content?.parts || [];
+      const inlinePart = parts.find((p) => Boolean(p.inlineData?.data));
+      const inlineData = inlinePart?.inlineData;
       const base64Audio = inlineData?.data;
-      const mimeType = inlineData?.mimeType || 'audio/wav';
+      const rawMimeType = inlineData?.mimeType || 'audio/wav';
 
       if (!base64Audio) {
+        const monitor = await getTtsMonitorSnapshot(nowFn(), options);
         return {
           status: 502,
           payload: {
             errorCode: 'EMPTY_AUDIO_RESPONSE',
             error: 'Server suara AI tidak mengembalikan data audio. Silakan klik Coba Lagi.',
-            monitor: await getTtsMonitorSnapshot(nowFn(), options),
+            monitor,
+            diagnostics: buildServerDiagnostics({
+              hasValidApiKey: serverHasValidKey,
+              activeModel: model,
+              monitor,
+              httpStatus: 502,
+              errorCode: 'EMPTY_AUDIO_RESPONSE',
+              requestDurationMs: geminiLatencyMs,
+              conversionStatus: 'error',
+              sourceMimeType: rawMimeType,
+              outputMimeType: null,
+              sampleRate: null,
+              channels: null,
+              bitsPerSample: null,
+              durationSec: null,
+              byteLength: 0,
+              source: 'error',
+              timestamp: nowFn(),
+            }),
           },
         };
       }
+
+      const rawBuffer = Buffer.from(base64Audio, 'base64');
+      const normalized = normalizeServerTtsAudio(rawBuffer, rawMimeType);
+      const audioBuffer = Buffer.from(
+        normalized.audioBytes.buffer,
+        normalized.audioBytes.byteOffset,
+        normalized.audioBytes.byteLength,
+      );
+      const mimeType = normalized.mimeType;
 
       const usageMeta = response.usageMetadata;
       const inputTokens =
@@ -716,13 +934,18 @@ export async function synthesizeSpeech(
       );
 
       const ttlMs = options?.cacheTtlMs ?? SERVER_CACHE_TTL_MS;
-      const audioBuffer = Buffer.from(base64Audio, 'base64');
       if (isPublicContent) {
         setCachedAudio(
           cacheKey,
           {
             audioBuffer,
             mimeType,
+            sourceMimeType: rawMimeType,
+            conversionStatus: normalized.conversionStatus,
+            sampleRate: normalized.sampleRate,
+            channels: normalized.channels,
+            bitsPerSample: normalized.bitsPerSample,
+            durationSec: normalized.durationSec,
             createdAt: savedAt,
             expiresAt: savedAt + ttlMs,
             inputTokens,
@@ -731,6 +954,31 @@ export async function synthesizeSpeech(
           savedAt,
         );
       }
+
+      const monitor = buildMonitorSnapshotFromState(
+        updated.state,
+        updated.persistenceMode,
+        savedAt,
+        options,
+      );
+      const diagnostics = buildServerDiagnostics({
+        hasValidApiKey: serverHasValidKey,
+        activeModel: model,
+        monitor,
+        httpStatus: 200,
+        errorCode: null,
+        requestDurationMs: geminiLatencyMs,
+        conversionStatus: normalized.conversionStatus,
+        sourceMimeType: rawMimeType,
+        outputMimeType: mimeType,
+        sampleRate: normalized.sampleRate,
+        channels: normalized.channels,
+        bitsPerSample: normalized.bitsPerSample,
+        durationSec: normalized.durationSec,
+        byteLength: audioBuffer.byteLength,
+        source: 'gemini_api',
+        timestamp: savedAt,
+      });
 
       return {
         status: 200,
@@ -742,12 +990,8 @@ export async function synthesizeSpeech(
           promptVersion,
           cached: false,
           usage: { inputTokens, outputTokens },
-          monitor: buildMonitorSnapshotFromState(
-            updated.state,
-            updated.persistenceMode,
-            savedAt,
-            options,
-          ),
+          monitor,
+          diagnostics,
         },
       };
     } catch (err) {
@@ -766,12 +1010,38 @@ export async function synthesizeSpeech(
         console.error('Gemini TTS generation error:', err);
       }
 
+      const monitor = await getTtsMonitorSnapshot(nowFn(), options);
+      const ts = nowFn();
       return {
         status,
         payload: {
           errorCode,
           error: message,
-          monitor: await getTtsMonitorSnapshot(nowFn(), options),
+          monitor,
+          diagnostics: buildServerDiagnostics({
+            hasValidApiKey:
+              errorCode === 'API_KEY_INVALID' ||
+              errorCode === 'API_KEY_INVALID_FORMAT' ||
+              errorCode === 'API_KEY_MASKED' ||
+              errorCode === 'MISSING_API_KEY'
+                ? false
+                : serverHasValidKey,
+            activeModel: model,
+            monitor,
+            httpStatus: status,
+            errorCode,
+            requestDurationMs: Date.now() - requestStartMs,
+            conversionStatus: 'error',
+            sourceMimeType: null,
+            outputMimeType: null,
+            sampleRate: null,
+            channels: null,
+            bitsPerSample: null,
+            durationSec: null,
+            byteLength: null,
+            source: 'error',
+            timestamp: ts,
+          }),
         },
       };
     }

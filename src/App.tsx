@@ -85,10 +85,18 @@ export default function App() {
   const [tone, setTone] = useState<ToneKey>(initialForm.tone);
   const [extra, setExtra] = useState(initialForm.extra || '');
 
-  const [promptOutput, setPromptOutput] = useState(() => generatePromptText(initialForm));
+  const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const isPrivatePreviewOrigin =
+    appOrigin.includes('ais-dev-') ||
+    appOrigin.includes('localhost') ||
+    appOrigin.includes('127.0.0.1');
+  const [promptOutput, setPromptOutput] = useState(() =>
+    generatePromptText(initialForm, appOrigin),
+  );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedBridgeToken, setCopiedBridgeToken] = useState(false);
   const [isHighlighting, setIsHighlighting] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>(() => readStoredTab());
   const [showCurriculumModal, setShowCurriculumModal] = useState(false);
@@ -111,9 +119,13 @@ export default function App() {
       const data = (await res.json()) as {
         authenticated?: boolean;
         mode?: TeacherGateMode;
+        token?: string;
       };
       setIsAuthenticated(Boolean(data.authenticated));
       setAuthMode(data.mode || 'env_configured');
+      if (data.authenticated && data.token) {
+        setAuthToken(data.token);
+      }
     } catch {
       setIsAuthenticated(false);
       setAuthMode('env_configured');
@@ -196,7 +208,7 @@ export default function App() {
       extra,
     };
 
-    const generated = generatePromptText(inputData);
+    const generated = generatePromptText(inputData, appOrigin);
     setPromptOutput(generated);
 
     // Highlight animation
@@ -252,7 +264,7 @@ export default function App() {
   };
 
   const handleCopyCode = async () => {
-    const code = getReadyToUseTTSCode();
+    const code = getReadyToUseTTSCode(appOrigin);
     try {
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(code);
@@ -271,6 +283,19 @@ export default function App() {
         setCopiedCode(true);
         setTimeout(() => setCopiedCode(false), 2000);
       }
+    }
+  };
+
+  const handleCopyBridgeToken = async () => {
+    if (!authToken) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(authToken);
+      }
+      setCopiedBridgeToken(true);
+      setTimeout(() => setCopiedBridgeToken(false), 2200);
+    } catch {
+      // Ignore clipboard failures
     }
   };
 
@@ -337,6 +362,17 @@ export default function App() {
             <i className="fa-solid fa-user-shield text-brand-600" aria-hidden="true"></i>
             <span>Personal Teacher Tool (Single-User)</span>
           </div>
+          {authToken && (
+            <button
+              type="button"
+              onClick={() => void handleCopyBridgeToken()}
+              title="Salin Token Sesi sementara untuk menyambungkan Studio AI Gemini Neural TTS di Gemini Canvas"
+              className="px-3.5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+            >
+              <i className={`fa-solid ${copiedBridgeToken ? 'fa-check' : 'fa-link'}`} aria-hidden="true"></i>
+              <span>{copiedBridgeToken ? 'Token Bridge Disalin!' : 'Salin Token Bridge Canvas'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void handleTeacherLogout()}
@@ -383,7 +419,7 @@ export default function App() {
                 mediaType: 'module',
                 objective: 'Siswa dapat menjelaskan tahapan evaporasi, kondensasi, presipitasi dan pentingnya hemat air.',
                 tone: 'fun',
-                extra: 'Sertakan contoh kasus sehari-hari dan lembar kerja eksplorasi.',
+                extra: 'Langsung bangun aplikasi MPI lengkap tanpa proposal: panggung 3D Siklus Air Kiki & Raka (Three.js), narasi Gemini Neural TTS Free Tier, simulasi 3D relevan, LKPD digital, kuis ber-skor + pembahasan, kesimpulan & refleksi.',
               })}
               className="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-medium border border-gray-300 flex items-center gap-1.5 transition-colors cursor-pointer"
             >
@@ -550,12 +586,12 @@ export default function App() {
                 onChange={(e) => setMediaType(e.target.value as MediaType)}
                 className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none bg-white text-gray-800 text-sm font-medium"
               >
-                <option value="tts_feature">⭐ Fitur TTS Gemini Neural (Free Tier) + AI Vector Engine (SVG)</option>
-                <option value="app_game">Web App / Game Interaktif MPI (TTS Free Tier + Vektor SVG/Canvas)</option>
-                <option value="presentation">Slide Presentasi (Canva + Spesifikasi Vektor SVG Gratis)</option>
-                <option value="module">Modul Ajar / Handout Interaktif (PDF/Teks + Vektor SVG)</option>
-                <option value="video_script">Naskah Video Pembelajaran (Studio AI Free Tier + Vektor)</option>
-                <option value="quiz">Kuis/Asesmen Interaktif dengan Feedback (TTS Free Tier + Vektor)</option>
+                <option value="tts_feature">⭐ Direct Build MPI: TTS Gemini Neural (Free Tier) + EduZone 3D Engine (Default)</option>
+                <option value="app_game">Direct Build MPI: Web App / Game Interaktif 3D (Three.js + TTS Free Tier)</option>
+                <option value="presentation">Direct Build MPI: Slide Presentasi Interaktif 3D (TTS Free Tier + LKPD)</option>
+                <option value="module">Direct Build MPI: Modul Ajar &amp; LKPD Digital 3D (TTS Free Tier + Kuis)</option>
+                <option value="video_script">Direct Build MPI: Pemutar Cerita &amp; Video Animasi 3D Kiki &amp; Raka</option>
+                <option value="quiz">Direct Build MPI: Asesmen Interaktif + Pembahasan &amp; Refleksi 3D</option>
               </select>
             </div>
 
@@ -602,7 +638,7 @@ export default function App() {
                 id="extra"
                 value={extra}
                 onChange={(e) => setExtra(e.target.value)}
-                placeholder="Contoh: Tambahkan tombol play/pause/stop, kecepatan 0.8x-1.2x, suara cancel saat ganti halaman."
+                placeholder="Contoh: Tambahkan 7 tombol audio lengkap, kecepatan 0.75x-1.5x, ilustrasi 3D Kiki & Raka."
                 className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-shadow outline-none text-sm"
               />
             </div>
@@ -685,7 +721,7 @@ export default function App() {
             <div className="glass-panel rounded-2xl shadow-xl p-6 flex flex-col border-t-4 border-t-brand-500 min-h-[500px]">
               <div className="flex justify-between items-center mb-3">
                 <h2 id="result-heading" className="text-lg md:text-xl font-bold text-gray-800 flex items-center gap-2">
-                  <i className="fa-solid fa-terminal text-brand-600" aria-hidden="true"></i> Hasil Prompt EduZone
+                  <i className="fa-solid fa-bolt text-brand-600" aria-hidden="true"></i> Prompt Direct Execution MPI
                 </h2>
                 {copiedPrompt && (
                   <span
@@ -698,7 +734,7 @@ export default function App() {
               </div>
 
               <p className="text-xs text-gray-500 mb-3">
-                Salin teks prompt di bawah ini lalu tempelkan (paste) ke Gemini Canvas, ChatGPT, atau buka tab <strong>3. MPI Canvas</strong> untuk langsung membuat MPI secara gratis!
+                Tempelkan prompt di bawah ke <strong>Gemini Canvas</strong> agar aplikasi MPI lengkap langsung dibangun otomatis (tanpa tahap proposal/perancangan), atau buka tab <strong>3. MPI Canvas</strong>!
               </p>
 
               <div className="relative flex-grow flex flex-col">
@@ -734,22 +770,30 @@ export default function App() {
               <div className="mt-4 bg-emerald-50 border border-emerald-200 p-3 rounded-lg flex gap-3 text-xs md:text-sm text-emerald-900">
                 <i className="fa-solid fa-shield-halved mt-0.5 shrink-0 text-emerald-700" aria-hidden="true"></i>
                 <p>
-                  <b>100% Free Tier Tanpa API Berbayar:</b> Prompt ini mewajibkan <strong>Gemini Neural TTS Free Tier</strong> (<code>gemini-3.8-flash-lite-tts</code> / <code>gemini-3.8-flash-tts</code>) dan <strong>AI Vector Illustration Engine</strong> (SVG + HTML Canvas + <code>gemini-4-hydrogen</code>) tanpa billing atau kartu kredit.
+                  <b>Direct MPI Build Mode • 100% Free Tier &amp; 3D Only:</b> Prompt ini memerintahkan Gemini Canvas langsung membangun aplikasi MPI penuh (pembuka, tujuan, apersepsi, materi 3D <strong>EduZone 3D Animated Engine</strong>, narasi <strong>Gemini Neural TTS Free Tier</strong>, simulasi Three.js bila relevan, LKPD digital, kuis &amp; pembahasan, refleksi) tanpa proposal atau API berbayar.
                 </p>
               </div>
+              {isPrivatePreviewOrigin && (
+                <div className="mt-3 bg-amber-50 border border-amber-300 p-3 rounded-lg flex gap-2.5 text-xs text-amber-950">
+                  <i className="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-amber-600" aria-hidden="true"></i>
+                  <p>
+                    <strong>Info Jembatan Studio AI Canvas:</strong> Anda sedang membuka aplikasi dari alamat privat (<code className="bg-amber-100 px-1 rounded">{appOrigin}</code>). Agar Gemini Canvas (<code>gemini.google.com</code>) dapat memanggil suara <strong>Studio AI Gemini Neural TTS</strong> tanpa terblokir login preview, buka EduZone dari URL publik <strong>Vercel</strong> Anda, klik <strong>Salin Token Bridge Canvas</strong> di atas, lalu tempel token tersebut pada panel <strong>Bridge Server Studio AI</strong> di aplikasi hasil Canvas.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
-          {/* TAB 2: Ready-to-Use Free Tier TTS + Vector Engine Code Module */}
+          {/* TAB 2: Ready-to-Use Free Tier TTS + EduZone 3D Engine Code Module */}
           {activeTab === 'code' && (
             <div className="glass-panel rounded-2xl shadow-xl p-6 flex flex-col border-t-4 border-t-indigo-500 min-h-[500px]">
               <div className="flex justify-between items-center mb-3">
                 <div>
                   <h2 className="text-lg md:text-xl font-bold text-gray-800 flex items-center gap-2">
-                    <i className="fa-solid fa-code text-indigo-600"></i> Kode Modul TTS Free Tier &amp; AI Vector Engine
+                    <i className="fa-solid fa-code text-indigo-600"></i> Kode Modul TTS Free Tier &amp; EduZone 3D Engine
                   </h2>
                   <p className="text-xs text-gray-500 mt-1">
-                    Default aktif: Gemini Neural TTS Free Tier (/api/tts) + AI Vector Illustration Engine SVG/Canvas (/api/illustration), tanpa API gambar berbayar.
+                    Default aktif: Gemini Neural TTS Free Tier (/api/tts) + EduZone 3D Animated Engine (Three.js PBR + Kiki &amp; Raka), tanpa API berbayar.
                   </p>
                 </div>
                 {copiedCode && (
@@ -763,7 +807,7 @@ export default function App() {
                 <textarea
                   ref={codeTextareaRef}
                   readOnly
-                  value={getReadyToUseTTSCode()}
+                  value={getReadyToUseTTSCode(appOrigin)}
                   className="w-full flex-grow min-h-[350px] p-4 pt-12 rounded-xl border border-gray-200 bg-slate-900 text-emerald-400 text-xs font-mono leading-relaxed outline-none resize-none"
                 ></textarea>
 
@@ -790,9 +834,9 @@ export default function App() {
                   <i className="fa-solid fa-circle-check text-indigo-600"></i> Cara Memasang ke Proyek MPI Gratis Anda:
                 </p>
                 <ol className="list-decimal list-inside pl-1 space-y-0.5 text-indigo-800">
-                  <li>Pasang endpoint Free Tier <code className="bg-indigo-100 px-1 py-0.5 rounded text-indigo-900 font-bold">/api/tts</code> (<code>gemini-3.8-flash-lite-tts</code>) dan <code className="bg-indigo-100 px-1 py-0.5 rounded text-indigo-900 font-bold">/api/illustration</code> (<code>gemini-4-hydrogen</code> JSON spec) dari bagian bawah kode.</li>
+                  <li>Pasang endpoint Free Tier <code className="bg-indigo-100 px-1 py-0.5 rounded text-indigo-900 font-bold">/api/tts</code> (<code>gemini-3.8-flash-lite-tts</code> / <code>gemini-3.8-flash-tts</code>) dari bagian bawah kode.</li>
                   <li>Tempelkan komponen HTML/JS ke halaman MPI dan beri kelas <code className="bg-indigo-100 px-1 py-0.5 rounded text-indigo-900 font-bold">tts-sentence</code> pada tiap judul atau paragraf materi.</li>
-                  <li><strong>Gemini Neural TTS Free Tier</strong> otomatis menjadi suara default dan <strong>AI Vector Engine</strong> merender ilustrasi SVG/Canvas secara lokal (0 biaya API gambar).</li>
+                  <li><strong>EduZone 3D Animated Engine (Three.js + Kiki &amp; Raka)</strong> merender adegan 3D animasi dengan lip-sync secara lokal, sementara <strong>Gemini Neural TTS Free Tier</strong> menggerakkan 7 tombol audio pro (0.75x–1.5x) tanpa biaya API gambar.</li>
                 </ol>
               </div>
             </div>
@@ -803,7 +847,7 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="glass-panel rounded-2xl shadow-xl p-6 min-h-[500px] flex items-center justify-center text-sm text-gray-500">
-                  Memuat MPI Canvas &amp; AI Vector Illustration Engine...
+                  Memuat MPI Canvas &amp; EduZone 3D Animated Illustration Engine...
                 </div>
               }
             >

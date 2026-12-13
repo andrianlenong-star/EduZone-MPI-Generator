@@ -380,10 +380,46 @@ export async function getTeacherAuthStatusPayload(
     singleUserMode: true;
     isVercel: boolean;
     via?: 'bearer' | 'cookie';
+    token?: string;
   };
 }> {
-  const { mode } = await resolveCredentialState(options);
+  const nowMs = options?.now ? options.now() : Date.now();
+  const { mode, envPassword, claimed } = await resolveCredentialState(options);
   const verification = await verifyTeacherRequest(req, options);
+
+  let token: string | undefined;
+  if (verification.authenticated) {
+    const originHeader = getHeaderString(req, 'origin').trim();
+    const hostHeader = (
+      getHeaderString(req, 'x-forwarded-host') || getHeaderString(req, 'host')
+    )
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    let sameOrigin = !originHeader;
+    if (originHeader && hostHeader) {
+      try {
+        sameOrigin = new URL(originHeader).host.toLowerCase() === hostHeader;
+      } catch {
+        sameOrigin = false;
+      }
+    }
+    if (sameOrigin && hostHeader) {
+      const fp = getCredentialFingerprint(envPassword, claimed);
+      const signingKey = getSigningKey(envPassword, claimed);
+      token = signSessionToken(
+        {
+          sub: 'teacher',
+          role: 'owner',
+          iat: nowMs,
+          exp: nowMs + SESSION_TTL_MS,
+          fp,
+        },
+        signingKey,
+      );
+    }
+  }
+
   return {
     status: 200,
     payload: {
@@ -392,6 +428,7 @@ export async function getTeacherAuthStatusPayload(
       singleUserMode: true,
       isVercel: isRunningOnVercel(),
       via: verification.via,
+      ...(token ? { token } : {}),
     },
   };
 }

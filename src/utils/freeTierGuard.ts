@@ -141,7 +141,7 @@ export interface FreeTierAuditReport {
 }
 
 export function buildFreeTierAuditReport(
-  ttsDailyLimit = 8,
+  ttsDailyLimit = 25,
   mpiAndVectorDailyLimit = 15,
 ): FreeTierAuditReport {
   return {
@@ -179,11 +179,18 @@ export function buildFreeTierAuditReport(
         notes: 'Model Flash-Lite berjejak token paling ringan & cepat di Free Tier jika batas gemini-4-hydrogen padat.',
       },
       {
-        capability: 'Renderer Ilustrasi Lokal (Pengganti Nano Banana & Imagen)',
+        capability: 'Renderer Ilustrasi 3D Default (Pengganti Nano Banana & Imagen)',
+        model: 'EduZone 3D Animated Illustration Engine (Three.js + WebGL PBR)',
+        tierStatus: 'local_zero_cost',
+        billingRequired: false,
+        notes: 'Merender karakter 3D konsisten (Kiki & Raka) & adegan topik interaktif secara lokal dengan 0 biaya API.',
+      },
+      {
+        capability: 'Renderer Diagram Vektor Cadangan (Mode SVG / Non-WebGL)',
         model: 'EduZone AI Vector Engine (SVG + CSS + HTML Canvas)',
         tierStatus: 'local_zero_cost',
         billingRequired: false,
-        notes: 'Merender ilustrasi edukasi berwarna secara lokal tanpa API gambar berbayar; tetap berfungsi meski API tidak tersedia.',
+        notes: 'Mode diagram ilmiah & fallback otomatis jika WebGL tidak tersedia; tetap berfungsi meski API tidak tersedia.',
       },
     ],
     blockedModels: BLOCKED_PAID_MODELS,

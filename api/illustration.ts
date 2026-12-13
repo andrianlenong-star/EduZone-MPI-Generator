@@ -3,11 +3,13 @@ import { verifyTeacherRequest } from '../src/utils/teacherAuth.ts';
 import {
   type VercelRequest,
   type VercelResponse,
+  applyCorsHeaders,
   readVercelJsonBody,
   sendVercelJson,
 } from '../src/utils/vercelHttp.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  applyCorsHeaders(req, res);
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();

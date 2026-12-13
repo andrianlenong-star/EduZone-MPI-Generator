@@ -3,6 +3,7 @@ import {
   type FreeTierTtsModel,
   assertFreeTierModelAllowed,
 } from './freeTierGuard.ts';
+import type { TtsDiagnosticSnapshot } from './ttsAudioUtils.ts';
 
 export { FREE_TIER_TTS_MODELS };
 export type { FreeTierTtsModel };
@@ -15,11 +16,16 @@ export type TTSStyleKey =
   | 'energetic_teacher'
   | 'calm_documentary';
 
+export type TTSExpressionLevel = 'calm' | 'natural' | 'expressive';
+
 export type TTSLanguage = 'id-ID' | 'en-GB';
+
+export const PLAYBACK_SPEED_PRESETS = [0.75, 1.0, 1.25, 1.5] as const;
 
 export interface VoicePersona {
   voiceName: TTSVoiceName;
   displayName: string;
+  genderLabel: 'Perempuan' | 'Laki-laki';
   roleLabel: string;
   description: string;
   badgeColor: string;
@@ -32,38 +38,49 @@ export interface NarrationStyleOption {
   instruction: string;
 }
 
+export interface ExpressionLevelOption {
+  key: TTSExpressionLevel;
+  label: string;
+  instruction: string;
+}
+
 export const VOICE_PERSONAS: VoicePersona[] = [
   {
     voiceName: 'Kore',
-    displayName: 'Nadia (Studio Pro)',
-    roleLabel: 'Penutur Edukasi Hangat',
-    description: 'Jernih, natural, artikulasi lembut setara voiceover profesional.',
+    displayName: 'Bu Nadia (Perempuan — Guru Hangat)',
+    genderLabel: 'Perempuan',
+    roleLabel: 'Guru SD Hangat & Bersahabat',
+    description: 'Jernih, lembut, hangat seperti guru favorit yang menjelaskan perlahan.',
     badgeColor: 'bg-indigo-100 text-indigo-800',
   },
   {
     voiceName: 'Zephyr',
-    displayName: 'Rani (Ekspresif)',
-    roleLabel: 'Presenter Interaktif & Ceria',
-    description: 'Hangat, komunikatif, memancing rasa ingin tahu siswa.',
+    displayName: 'Kak Rani (Perempuan — Pendongeng Ceria)',
+    genderLabel: 'Perempuan',
+    roleLabel: 'Presenter Interaktif & Ekspresif',
+    description: 'Ceria, ekspresif, sangat hidup untuk cerita anak & apersepsi.',
     badgeColor: 'bg-emerald-100 text-emerald-800',
   },
   {
     voiceName: 'Puck',
-    displayName: 'Bima (Energik)',
-    roleLabel: 'Narator Muda & Dinamis',
+    displayName: 'Kak Bima (Laki-laki — Pemandu Energik)',
+    genderLabel: 'Laki-laki',
+    roleLabel: 'Narator Muda & Antusias',
     description: 'Akrab, antusias, cocok untuk gamifikasi dan eksperimen sains.',
     badgeColor: 'bg-amber-100 text-amber-800',
   },
   {
     voiceName: 'Charon',
-    displayName: 'Arif (Dokumenter)',
+    displayName: 'Pak Arif (Laki-laki — Dokumenter Tenang)',
+    genderLabel: 'Laki-laki',
     roleLabel: 'Narator Tenang & Berwibawa',
-    description: 'Resonansi dalam, stabil, sangat natural untuk materi konseptual.',
+    description: 'Resonansi dalam, stabil, menenangkan untuk konsep sains.',
     badgeColor: 'bg-slate-200 text-slate-800',
   },
   {
     voiceName: 'Fenrir',
-    displayName: 'Dimas (Tutor Jelas)',
+    displayName: 'Pak Dimas (Laki-laki — Tutor Jelas)',
+    genderLabel: 'Laki-laki',
     roleLabel: 'Instruktur Tegas & Terstruktur',
     description: 'Lugas, presisi, ideal untuk penjelasan langkah demi langkah.',
     badgeColor: 'bg-purple-100 text-purple-800',
@@ -73,31 +90,49 @@ export const VOICE_PERSONAS: VoicePersona[] = [
 export const NARRATION_STYLES: NarrationStyleOption[] = [
   {
     key: 'studio_narrator',
-    label: 'Penutur Profesional (Studio Grade)',
-    description: 'Intonasi alami, jeda napas halus, tidak kaku/robotik.',
+    label: 'Guru SD Ramah & Hangat (Default Natural)',
+    description: 'Intonasi manusiawi, jeda napas halus di koma/titik, tidak datar.',
     instruction:
-      'Speak like a warm, top-tier studio voiceover narrator (ElevenLabs professional quality) with natural human prosody, subtle breathing pauses, smooth phrasing, and engaging clarity. Avoid robotic or flat delivery.',
+      'Speak as a warm, caring Indonesian elementary school teacher in a studio booth: use gentle conversational cadence, natural breathing pauses at commas and periods, warm smiling tone, and varied pitch inflection so it never sounds robotic or flat.',
   },
   {
     key: 'storyteller',
-    label: 'Pendongeng Hangat (Storytelling)',
-    description: 'Mengalir lembut, penuh penghayatan dan ramah anak.',
+    label: 'Pendongeng Anak Ekspresif (Storytelling)',
+    description: 'Mengalir lembut, penuh penghayatan cerita untuk siswa SD.',
     instruction:
-      'Speak like a warm, expressive educational storyteller reading to students, with gentle emotional inflection, natural pauses at commas and periods, and comforting human warmth.',
+      'Speak like an expressive Indonesian educational storyteller reading to primary students, bringing characters and ideas to life with gentle pitch rises, comforting warmth, and natural storytelling pauses.',
   },
   {
     key: 'energetic_teacher',
     label: 'Guru Ceria & Interaktif',
-    description: 'Bersemangat, memotivasi, cocok untuk kuis dan apersepsi.',
+    description: 'Bersemangat, memotivasi, cocok untuk pembukaan & kuis.',
     instruction:
-      'Speak like an enthusiastic, friendly, inspiring classroom teacher with bright vocal energy, clear emphasis on key terms, and natural conversational rhythm.',
+      'Speak like an enthusiastic, encouraging classroom teacher with bright smiling vocal energy, lively emphasis on key concepts and questions, and natural conversational rhythm.',
   },
   {
     key: 'calm_documentary',
-    label: 'Dokumenter Tenang & Berwibawa',
-    description: 'Tempo terukur, jernih, penuh penekanan konsep.',
+    label: 'Dokumenter Sains Tenang & Jelas',
+    description: 'Tempo terukur, jernih, penuh penekanan istilah penting.',
     instruction:
-      'Speak like a calm, articulate science documentary narrator with rich vocal resonance, unhurried phrasing, and crystal-clear pronunciation.',
+      'Speak like a calm, reassuring educational documentary narrator with steady pacing, crisp articulation of key science terms, and unhurried human breathing pauses.',
+  },
+];
+
+export const EXPRESSION_LEVELS: ExpressionLevelOption[] = [
+  {
+    key: 'calm',
+    label: 'Tenang & Lembut',
+    instruction: 'Keep vocal delivery soft, calm, unhurried, and reassuring for young learners.',
+  },
+  {
+    key: 'natural',
+    label: 'Natural Hangat',
+    instruction: 'Maintain balanced, warm, natural classroom prosody with gentle inflection.',
+  },
+  {
+    key: 'expressive',
+    label: 'Ekspresif & Hidup',
+    instruction: 'Use vivid facial-smile warmth, lively pitch variation, and playful curiosity in your voice.',
   },
 ];
 
@@ -105,15 +140,19 @@ const VALID_VOICE_NAMES = new Set<string>(VOICE_PERSONAS.map((v) => v.voiceName)
 const STYLE_MAP = new Map<string, NarrationStyleOption>(
   NARRATION_STYLES.map((s) => [s.key, s]),
 );
+const EXPRESSION_MAP = new Map<string, ExpressionLevelOption>(
+  EXPRESSION_LEVELS.map((e) => [e.key, e]),
+);
 
 export const TTS_DEFAULT_MODEL: FreeTierTtsModel = 'gemini-3.8-flash-lite-tts';
 export const TTS_ALT_MODEL: FreeTierTtsModel = 'gemini-3.8-flash-tts';
-export const TTS_PROMPT_VERSION = 'v2.1-prosody';
+export const TTS_PROMPT_VERSION = 'v2.2-natural-guru';
 
 export interface ValidatedTtsRequest {
   text: string;
   voiceName: TTSVoiceName;
   styleKey: TTSStyleKey;
+  expressionLevel: TTSExpressionLevel;
   language: TTSLanguage;
   model: FreeTierTtsModel;
   promptVersion: string;
@@ -128,19 +167,32 @@ export interface TtsCacheKeyParams {
   language: TTSLanguage;
   voiceName: TTSVoiceName;
   styleKey: TTSStyleKey;
+  expressionLevel?: TTSExpressionLevel;
   promptVersion: string;
 }
 
 export function buildTtsCacheKey(params: TtsCacheKeyParams): string {
   const normalizedText = params.text.replace(/\s+/g, ' ').trim();
-  return [
+  const baseParts = [
     params.model,
     params.promptVersion,
     params.language,
     params.voiceName,
     params.styleKey,
     normalizedText,
-  ].join('::');
+  ];
+  if (params.expressionLevel && params.expressionLevel !== 'natural') {
+    baseParts.push(`expr=${params.expressionLevel}`);
+  }
+  return baseParts.join('::');
+}
+
+export function formatAudioClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+  const totalSec = Math.floor(seconds);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function parseRetryDelaySeconds(rawMessage: string): number | null {
@@ -160,13 +212,15 @@ export function parseRetryDelaySeconds(rawMessage: string): number | null {
 export function buildSpeechStyleInstruction(
   styleKey: TTSStyleKey,
   language: TTSLanguage,
+  expressionLevel: TTSExpressionLevel = 'natural',
 ): string {
   const styleOption = STYLE_MAP.get(styleKey) || NARRATION_STYLES[0];
+  const expressionOption = EXPRESSION_MAP.get(expressionLevel) || EXPRESSION_LEVELS[1];
   const languageDirective =
     language === 'en-GB'
-      ? 'Deliver in natural, fluent Cambridge International English pronunciation.'
-      : 'Deliver in natural, fluent standard Indonesian (Bahasa Indonesia) with authentic native intonation and clear pronunciation of any English terms.';
-  return `${styleOption.instruction} ${languageDirective}`;
+      ? 'Deliver in natural, fluent Cambridge International English pronunciation. Avoid robotic cadence.'
+      : 'Deliver in authentic, fluent standard Indonesian (Bahasa Indonesia) with warm teacher prosody, natural phrasing across commas/periods, and natural pronunciation of any English terms. Avoid robotic or flat delivery.';
+  return `${styleOption.instruction} ${expressionOption.instruction} ${languageDirective}`;
 }
 
 export function validateTtsRequestBody(raw: unknown): {
@@ -199,7 +253,6 @@ export function validateTtsRequestBody(raw: unknown): {
   }
 
   const rawText = typeof body.text === 'string' ? body.text.trim() : '';
-  // Strip any accidental HTML tags so tags are never read aloud
   const cleanText = rawText
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+([.,!?;:])/g, '$1')
@@ -233,6 +286,12 @@ export function validateTtsRequestBody(raw: unknown): {
     ? (rawStyle as TTSStyleKey)
     : 'studio_narrator';
 
+  const rawExpression =
+    typeof body.expressionLevel === 'string' ? body.expressionLevel : 'natural';
+  const expressionLevel: TTSExpressionLevel = EXPRESSION_MAP.has(rawExpression)
+    ? (rawExpression as TTSExpressionLevel)
+    : 'natural';
+
   const rawLang = typeof body.language === 'string' ? body.language : 'id-ID';
   const language: TTSLanguage = rawLang === 'en-GB' ? 'en-GB' : 'id-ID';
 
@@ -245,12 +304,13 @@ export function validateTtsRequestBody(raw: unknown): {
       text: cleanText,
       voiceName,
       styleKey,
+      expressionLevel,
       language,
       model: modelCheck.model,
       promptVersion: TTS_PROMPT_VERSION,
       forceRefresh,
       isPublicContent,
-      styleInstruction: buildSpeechStyleInstruction(styleKey, language),
+      styleInstruction: buildSpeechStyleInstruction(styleKey, language, expressionLevel),
     },
   };
 }
@@ -312,6 +372,7 @@ export interface ParsedTtsApiResult {
   errorCode?: string;
   error?: string;
   monitor?: TtsUsageMonitorSnapshot;
+  diagnostics?: TtsDiagnosticSnapshot;
 }
 
 export function parseTtsApiResponse(
@@ -338,6 +399,7 @@ export function parseTtsApiResponse(
       errorCode?: string;
       error?: string;
       monitor?: TtsUsageMonitorSnapshot;
+      diagnostics?: TtsDiagnosticSnapshot;
     };
     if (!ok || !parsed.audioBase64) {
       return {
@@ -345,6 +407,7 @@ export function parseTtsApiResponse(
         statusCode: status,
         errorCode: parsed.errorCode,
         monitor: parsed.monitor,
+        diagnostics: parsed.diagnostics,
         error:
           parsed.error ||
           `Server audio gagal memproses permintaan (HTTP ${status}).`,
@@ -359,12 +422,14 @@ export function parseTtsApiResponse(
       deduplicated: Boolean(parsed.deduplicated),
       model: parsed.model,
       monitor: parsed.monitor,
+      diagnostics: parsed.diagnostics,
     };
   } catch {
     if (status === 404) {
       return {
         ok: false,
         statusCode: 404,
+        errorCode: 'ENDPOINT_NOT_FOUND',
         error:
           'Endpoint /api/tts tidak ditemukan (404). Pastikan fungsi serverless /api/tts terdeploy dengan benar.',
       };
@@ -372,6 +437,7 @@ export function parseTtsApiResponse(
     return {
       ok: false,
       statusCode: status,
+      errorCode: 'INVALID_SERVER_RESPONSE',
       error: `Respons server suara tidak valid (HTTP ${status}). Periksa koneksi backend /api/tts dan konfigurasi GEMINI_API_KEY.`,
     };
   }
@@ -552,7 +618,6 @@ export function scoreBrowserVoice(
     return -100;
   }
 
-  // Prefer natural neural voices installed in Chrome / Edge / macOS / Android
   if (nameLower.includes('natural')) score += 120;
   if (nameLower.includes('google')) score += 95;
   if (
@@ -565,7 +630,6 @@ export function scoreBrowserVoice(
   }
   if (voice.localService === false) score += 25;
 
-  // Match persona gender/tone hint when multiple natural voices exist
   const prefersMale =
     preferredVoice === 'Puck' ||
     preferredVoice === 'Charon' ||
@@ -618,9 +682,6 @@ export function getPersonaBrowserPitch(voiceName: TTSVoiceName): number {
   }
 }
 
-// Native Indonesian words & Indonesian-specific spellings (shared cognates like
-// "media", "data", "indonesia", "robot", "mode", "audio", "video" are kept
-// neutral so they do not hijack English sentences).
 const INDONESIAN_WORDS = new Set([
   'yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'pada', 'dengan', 'adalah',
   'ini', 'itu', 'atau', 'juga', 'tidak', 'bukan', 'bisa', 'dapat', 'akan',
@@ -788,7 +849,6 @@ function classifyWordLanguage(rawToken: string): WordLanguageClass {
     .trim();
   if (!cleaned) return 'neutral';
 
-  // Keep pure numbers and short ALL-CAPS acronyms (TTS, MPI, SD, IPAS, CPU) neutral
   if (/^\d+$/.test(cleaned) || /^[A-Z]{2,5}$/.test(cleaned)) {
     return 'neutral';
   }
@@ -813,7 +873,6 @@ function classifyWordLanguage(rawToken: string): WordLanguageClass {
   if (INDONESIAN_WORDS.has(lower)) return 'id';
   if (ENGLISH_WORDS.has(lower)) return 'en';
 
-  // Clear Indonesian affix morphology
   if (
     /^(mem|men|meng|meny|ber|ter|peng|peny|per)/.test(lower) ||
     /(nya|kan|lah|kah|tah)$/.test(lower)
@@ -821,7 +880,6 @@ function classifyWordLanguage(rawToken: string): WordLanguageClass {
     return 'id';
   }
 
-  // Clear English orthography, endings & plural/verb inflections
   if (
     /(th|sh|wh|ph|ck|qu|tch|dge|igh|ough|augh|eigh|oo|ee)/.test(lower) ||
     /(bb|dd|ff|ll|pp|rr|tt|zz)/.test(lower) ||
@@ -916,7 +974,6 @@ export function splitBilingualSegments(
     }
   }
 
-  // Fast path: purely monolingual sentence
   if (explicitLangs.size <= 1) {
     const singleLang =
       explicitLangs.size === 1 ? Array.from(explicitLangs)[0] : baseTextLang;
