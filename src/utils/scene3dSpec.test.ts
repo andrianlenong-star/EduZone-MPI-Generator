@@ -90,32 +90,3 @@ test('idiom "buah tangan = oleh-oleh" renders Kiki carrying gift_box toward Raka
   assert.equal(rakaPlacement?.pose, 'receive_happy');
   assert.equal(spec.cameras.length, 3);
 });
-
-test('general classroom & TTS topics route to Pixar-style classroom preset with Budi, classmates, and desk_clasp pose', () => {
-  assert.equal(
-    detect3dScenePreset('Fitur Text-to-Speech (TTS) Interaktif', 'Umum / Teknologi'),
-    'classroom',
-  );
-  assert.equal(
-    detect3dScenePreset('Pendidikan Pancasila Gotong Royong', 'PPKN'),
-    'classroom',
-  );
-
-  const classroomSpec = buildScene3dSpecFromConcept({
-    title: 'Membaca Teks Eksplanasi',
-    subtitle: 'Belajar aktif di kelas bersama karakter 3D EduZone',
-    topic: 'Membaca Teks Eksplanasi di Kelas',
-    subject: 'Bahasa Indonesia',
-    conceptIndex: 0,
-  });
-
-  assert.equal(classroomSpec.preset, 'classroom');
-  const budi = classroomSpec.characters.find((c) => c.identityId === 'budi');
-  assert.ok(budi);
-  assert.equal(budi?.pose, 'desk_clasp');
-  assert.equal(CHARACTER_IDENTITIES.budi.glasses, true);
-  assert.equal(CHARACTER_IDENTITIES.budi.outfitStyle, 'uniform_vest');
-  assert.ok(classroomSpec.characters.some((c) => c.identityId === 'kiki'));
-  assert.ok(classroomSpec.characters.some((c) => c.identityId === 'raka'));
-});
-

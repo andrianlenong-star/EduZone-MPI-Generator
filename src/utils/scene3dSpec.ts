@@ -1,11 +1,8 @@
 import type { VectorSceneSpec } from './vectorIllustration.ts';
 
 export type CharacterIdentityId =
-  | 'budi'
   | 'kiki'
   | 'raka'
-  | 'dino'
-  | 'sari'
   | 'kelinci'
   | 'kancil'
   | 'burung'
@@ -17,9 +14,7 @@ export type CharacterPose =
   | 'receive_happy'
   | 'explore'
   | 'present'
-  | 'cheer'
-  | 'desk_clasp'
-  | 'seated';
+  | 'cheer';
 
 export type CharacterHeldProp =
   | 'none'
@@ -40,77 +35,12 @@ export interface CharacterIdentitySpec {
   outfitAccentColor: string;
   bottomsColor: string;
   shoeColor: string;
-  accessory:
-    | 'ribbon_buns'
-    | 'explorer_cap'
-    | 'wavy_pompadour'
-    | 'neat_side_part'
-    | 'bob_hair'
-    | 'floppy_ears'
-    | 'tiny_antlers'
-    | 'wing_crest'
-    | 'dome_shell';
-  glasses?: boolean;
-  outfitStyle?: 'casual' | 'uniform_vest' | 'uniform_tie';
+  accessory: 'ribbon_buns' | 'explorer_cap' | 'floppy_ears' | 'tiny_antlers' | 'wing_crest' | 'dome_shell';
   headScale: number;
   bodyHeight: number;
 }
 
 export const CHARACTER_IDENTITIES: Record<CharacterIdentityId, CharacterIdentitySpec> = {
-  budi: {
-    id: 'budi',
-    displayName: 'Budi',
-    species: 'human',
-    skinColor: '#f5c29b',
-    cheekColor: '#f48fb1',
-    hairColor: '#5c341f',
-    eyeColor: '#2f1e14',
-    shirtColor: '#f8fafc',
-    outfitAccentColor: '#1e3a5f',
-    bottomsColor: '#1e293b',
-    shoeColor: '#451a03',
-    accessory: 'wavy_pompadour',
-    glasses: true,
-    outfitStyle: 'uniform_vest',
-    headScale: 1.06,
-    bodyHeight: 1.56,
-  },
-  dino: {
-    id: 'dino',
-    displayName: 'Dino',
-    species: 'human',
-    skinColor: '#f1bd95',
-    cheekColor: '#f48fb1',
-    hairColor: '#3e2723',
-    eyeColor: '#2f2419',
-    shirtColor: '#cbd5e1',
-    outfitAccentColor: '#dc2626',
-    bottomsColor: '#1e293b',
-    shoeColor: '#1f2937',
-    accessory: 'neat_side_part',
-    glasses: true,
-    outfitStyle: 'uniform_tie',
-    headScale: 1.0,
-    bodyHeight: 1.44,
-  },
-  sari: {
-    id: 'sari',
-    displayName: 'Sari',
-    species: 'human',
-    skinColor: '#f6c59f',
-    cheekColor: '#f48fb1',
-    hairColor: '#3b2418',
-    eyeColor: '#3b4a26',
-    shirtColor: '#e2e8f0',
-    outfitAccentColor: '#dc2626',
-    bottomsColor: '#334155',
-    shoeColor: '#1e293b',
-    accessory: 'bob_hair',
-    glasses: true,
-    outfitStyle: 'uniform_tie',
-    headScale: 0.98,
-    bodyHeight: 1.42,
-  },
   kiki: {
     id: 'kiki',
     displayName: 'Kiki',
@@ -210,7 +140,6 @@ export const CHARACTER_IDENTITIES: Record<CharacterIdentityId, CharacterIdentity
 };
 
 export type Scene3dPreset =
-  | 'classroom'
   | 'water_cycle'
   | 'idiom'
   | 'ecosystems'
@@ -300,21 +229,11 @@ export function detect3dScenePreset(
   ) {
     return 'fractions_math';
   }
-  if (
-    /wujud\s*zat|eksperimen|laboratorium|reaksi\s*kimia|listrik|magnet|kalor|energi|gaya|cahaya|bunyi|pencampuran|ipas|science/.test(
-      combined,
-    ) &&
-    !/text-to-speech|\btts\b|kelas|sekolah|membaca|menulis|pancasila/.test(combined)
-  ) {
-    return 'science_lab';
-  }
-  return 'classroom';
+  return 'science_lab';
 }
 
 function getPresetHumanLabel(preset: Scene3dPreset): string {
   switch (preset) {
-    case 'classroom':
-      return 'Ruang Kelas 3D Pixar EduZone';
     case 'water_cycle':
       return 'Diorama 3D Siklus Air';
     case 'idiom':
@@ -649,70 +568,6 @@ export function buildScene3dSpecFromConcept(
         { id: 'hero', label: 'Sudut Utama', position: [0, 2.8, 6.2], target: [0, 1.1, 0.2] },
         { id: 'characters', label: 'Meja Pecahan', position: [0, 2.2, 4.0], target: [0, 1.0, 0.2] },
         { id: 'overview', label: 'Tampak Atas', position: [3.6, 4.8, 5.4], target: [0, 1.0, 0.2] },
-      ],
-    };
-  }
-
-  if (preset === 'classroom') {
-    return {
-      preset: 'classroom',
-      presetLabel: getPresetHumanLabel('classroom'),
-      title: baseTitle,
-      subtitle: baseSubtitle,
-      signboardHeadline: baseTitle.slice(0, 44) || 'Kelas Ceria 3D',
-      signboardSubline: params.subject || 'Belajar Aktif Bersama EduZone',
-      stageIndex,
-      skyTopColor: '#93c5fd',
-      skyBottomColor: '#1e293b',
-      fogColor: '#334155',
-      groundColor: '#7c4a2d',
-      accentColor: '#f59e0b',
-      characters: [
-        {
-          identityId: 'budi',
-          position: [0, 0, 0.95],
-          rotationY: 0.0,
-          pose: 'desk_clasp',
-          heldProp: 'none',
-          scale: 1.04,
-        },
-        {
-          identityId: 'dino',
-          position: [-1.48, 0, -0.42],
-          rotationY: 0.22,
-          pose: 'seated',
-          heldProp: 'none',
-          scale: 0.9,
-        },
-        {
-          identityId: 'sari',
-          position: [1.52, 0, -0.45],
-          rotationY: -0.25,
-          pose: 'seated',
-          heldProp: 'none',
-          scale: 0.9,
-        },
-        {
-          identityId: 'kiki',
-          position: [-2.35, 0, -1.72],
-          rotationY: 0.32,
-          pose: 'wave',
-          heldProp: 'storybook',
-          scale: 0.84,
-        },
-        {
-          identityId: 'raka',
-          position: [2.35, 0, -1.72],
-          rotationY: -0.32,
-          pose: 'cheer',
-          heldProp: 'none',
-          scale: 0.84,
-        },
-      ],
-      cameras: [
-        { id: 'hero', label: 'Sudut Kelas', position: [0, 1.32, 3.85], target: [0, 1.18, 0.2] },
-        { id: 'characters', label: 'Fokus Tokoh', position: [0.18, 1.32, 2.75], target: [0, 1.24, 0.85] },
-        { id: 'overview', label: 'Seluruh Kelas', position: [-3.3, 2.75, 4.9], target: [0, 1.05, -0.3] },
       ],
     };
   }

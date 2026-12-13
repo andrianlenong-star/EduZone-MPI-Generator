@@ -32,9 +32,7 @@ import {
 } from '../utils/ttsAudioCache.ts';
 import {
   type TtsDiagnosticSnapshot,
-  concatenateWavBytes,
   inspectAudioBlobForBrowser,
-  splitTextIntoTtsChunks,
 } from '../utils/ttsAudioUtils.ts';
 import TtsDiagnosticsPanel from './TtsDiagnosticsPanel.tsx';
 import TtsAudioPlayer from './TtsAudioPlayer.tsx';
@@ -245,7 +243,7 @@ export default function LiveTTSDemo({
     return () => {
       active = false;
     };
-  }, [authToken]);
+  }, []);
 
   const getAudioElement = () => {
     if (!audioRef.current) {
@@ -541,225 +539,176 @@ export default function LiveTTSDemo({
     setStatusMessage('Menghubungi Gemini AI');
 
     const networkPromise = (async (): Promise<FetchNeuralResult> => {
-      const textChunks = splitTextIntoTtsChunks(text, 1800);
-      const chunksToFetch = textChunks.length > 0 ? textChunks : [text.slice(0, 1800)];
+      const response = await fetch('/api/tts', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        signal,
+        body: JSON.stringify({
+          text,
+          voiceName: targetVoice,
+          styleKey: targetStyle,
+          expressionLevel,
+          language: targetLang,
+          model: ttsModel,
+          isPublicContent,
+          forceRefresh,
+          responseFormat: 'binary',
+        }),
+      });
 
-      const fetchChunk = async (
-        chunkText: string,
-        chunkIdx: number,
-        totalChunks: number,
-      ): Promise<{
-        wavBytes: Uint8Array;
-        mimeType: string;
-        usedModel: string;
-        wasCached: boolean;
-        wasDeduplicated: boolean;
-        headerMonitor?: TtsUsageMonitorSnapshot;
-        headerDiag?: TtsDiagnosticSnapshot;
-      }> => {
-        if (totalChunks > 1) {
-          setStudioStatus('Menghubungi Gemini AI');
-          setStatusMessage(
-            `Menghubungi Gemini AI (${ttsModel}) — bagian ${chunkIdx + 1}/${totalChunks}...`,
-          );
-        }
-
-        const response = await fetch('/api/tts', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-          },
-          signal,
-          body: JSON.stringify({
-            text: chunkText,
-            voiceName: targetVoice,
-            styleKey: targetStyle,
-            expressionLevel,
-            language: targetLang,
-            model: ttsModel,
-            isPublicContent,
-            forceRefresh,
-            responseFormat: 'binary',
-          }),
-        });
-
-        if (response.status === 401) {
-          onUnauthorized?.();
-        }
-
-        const contentType = (response.headers.get('content-type') || '').toLowerCase();
-        const rawMonitorHeader = response.headers.get('x-eduzone-monitor');
-        const rawDiagHeader = response.headers.get('x-eduzone-tts-diag');
-        let headerMonitor: TtsUsageMonitorSnapshot | undefined;
-        let headerDiag: TtsDiagnosticSnapshot | undefined;
-        if (rawMonitorHeader) {
-          try {
-            headerMonitor = JSON.parse(rawMonitorHeader) as TtsUsageMonitorSnapshot;
-            setServerMonitor(headerMonitor);
-          } catch {
-            // Ignore malformed header
-          }
-        }
-        if (rawDiagHeader) {
-          try {
-            headerDiag = JSON.parse(rawDiagHeader) as TtsDiagnosticSnapshot;
-            setTtsDiagnostics(headerDiag);
-          } catch {
-            // Ignore malformed header
-          }
-        }
-
-        if (response.ok && contentType.startsWith('audio/')) {
-          const audioBlob = await response.blob();
-          const blobCheck = await inspectAudioBlobForBrowser(audioBlob);
-          if (!blobCheck.valid) {
-            setBrowserDecodeNote(blobCheck.reason || 'Audio WAV tidak valid.');
-            throw new StudioTtsHttpError(
-              blobCheck.reason || 'File audio dari server tidak valid untuk diputar.',
-              502,
-              'INVALID_AUDIO_STREAM',
-              headerDiag
-                ? {
-                    ...headerDiag,
-                    playbackStatus: 'decode_error',
-                    errorCode: 'INVALID_AUDIO_STREAM',
-                  }
-                : undefined,
-            );
-          }
-
-          return {
-            wavBytes: new Uint8Array(await audioBlob.arrayBuffer()),
-            mimeType: audioBlob.type || contentType,
-            usedModel: response.headers.get('x-eduzone-model') || ttsModel,
-            wasCached: response.headers.get('x-eduzone-cached') === 'true',
-            wasDeduplicated:
-              response.headers.get('x-eduzone-deduplicated') === 'true',
-            headerMonitor,
-            headerDiag,
-          };
-        }
-
-        const rawText = await response.text();
-        const parsed = parseTtsApiResponse(response.status, response.ok, rawText);
-
-        if (parsed.monitor) {
-          setServerMonitor(parsed.monitor);
-        }
-        if (parsed.diagnostics) {
-          setTtsDiagnostics(parsed.diagnostics);
-        }
-
-        if (!parsed.ok || !parsed.audioBase64) {
-          throw new StudioTtsHttpError(
-            parsed.error || 'Gagal menghasilkan audio suara natural dari server.',
-            parsed.statusCode,
-            parsed.errorCode,
-            parsed.diagnostics,
-          );
-        }
-
-        const binStr = atob(parsed.audioBase64);
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) {
-          bytes[i] = binStr.charCodeAt(i);
-        }
-
-        return {
-          wavBytes: bytes,
-          mimeType: parsed.mimeType || 'audio/wav',
-          usedModel: parsed.model || ttsModel,
-          wasCached: Boolean(parsed.cached),
-          wasDeduplicated: Boolean(parsed.deduplicated),
-          headerMonitor: parsed.monitor,
-          headerDiag: parsed.diagnostics,
-        };
-      };
-
-      const chunkResults: Array<Awaited<ReturnType<typeof fetchChunk>>> = [];
-      for (let i = 0; i < chunksToFetch.length; i++) {
-        chunkResults.push(await fetchChunk(chunksToFetch[i], i, chunksToFetch.length));
+      if (response.status === 401) {
+        onUnauthorized?.();
       }
 
-      const combinedWavBytes =
-        chunkResults.length === 1
-          ? chunkResults[0].wavBytes
-          : concatenateWavBytes(chunkResults.map((item) => item.wavBytes));
-      const finalMimeType = chunkResults[0]?.mimeType || 'audio/wav';
-      const audioBlob = new Blob([new Uint8Array(combinedWavBytes)], {
-        type: finalMimeType,
-      });
-      const blobCheck = await inspectAudioBlobForBrowser(audioBlob);
-      if (!blobCheck.valid) {
-        setBrowserDecodeNote(blobCheck.reason || 'Audio WAV tidak valid.');
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const rawMonitorHeader = response.headers.get('x-eduzone-monitor');
+      const rawDiagHeader = response.headers.get('x-eduzone-tts-diag');
+      let headerMonitor: TtsUsageMonitorSnapshot | undefined;
+      let headerDiag: TtsDiagnosticSnapshot | undefined;
+      if (rawMonitorHeader) {
+        try {
+          headerMonitor = JSON.parse(rawMonitorHeader) as TtsUsageMonitorSnapshot;
+          setServerMonitor(headerMonitor);
+        } catch {
+          // Ignore malformed header
+        }
+      }
+      if (rawDiagHeader) {
+        try {
+          headerDiag = JSON.parse(rawDiagHeader) as TtsDiagnosticSnapshot;
+          setTtsDiagnostics(headerDiag);
+        } catch {
+          // Ignore malformed header
+        }
+      }
+
+      if (response.ok && contentType.startsWith('audio/')) {
+        const audioBlob = await response.blob();
+        const blobCheck = await inspectAudioBlobForBrowser(audioBlob);
+        if (!blobCheck.valid) {
+          setBrowserDecodeNote(blobCheck.reason || 'Audio WAV tidak valid.');
+          throw new StudioTtsHttpError(
+            blobCheck.reason || 'File audio dari server tidak valid untuk diputar.',
+            502,
+            'INVALID_AUDIO_STREAM',
+            headerDiag
+              ? { ...headerDiag, playbackStatus: 'decode_error', errorCode: 'INVALID_AUDIO_STREAM' }
+              : undefined,
+          );
+        }
+
+        const usedModel = response.headers.get('x-eduzone-model') || ttsModel;
+        const wasCached = response.headers.get('x-eduzone-cached') === 'true';
+        const wasDeduplicated =
+          response.headers.get('x-eduzone-deduplicated') === 'true';
+
+        await savePersistentAudioClip(cacheKey, audioBlob, audioBlob.type || contentType, {
+          text,
+          voiceName: targetVoice,
+          styleKey: targetStyle,
+          language: targetLang,
+          model: usedModel,
+          isPublicContent,
+        });
+        await refreshAudioLibrary();
+
+        const blobUrl = URL.createObjectURL(audioBlob);
+        audioCacheRef.current.set(cacheKey, blobUrl);
+
+        const resolvedDiag: TtsDiagnosticSnapshot = headerDiag
+          ? {
+              ...headerDiag,
+              sampleRate: headerDiag.sampleRate ?? blobCheck.sampleRate ?? 24000,
+              channels: headerDiag.channels ?? blobCheck.channels ?? 1,
+              durationSec: headerDiag.durationSec ?? blobCheck.durationSec ?? null,
+              byteLength: blobCheck.byteLength,
+              playbackStatus: 'ready',
+            }
+          : {
+              backendOk: true,
+              hasValidApiKey: serverHasApiKey ?? true,
+              activeModel: usedModel,
+              quotaState: headerMonitor?.googleQuotaState ?? 'available',
+              httpStatus: 200,
+              errorCode: null,
+              requestDurationMs: 0,
+              conversionStatus: 'native_wav',
+              sourceMimeType: contentType,
+              outputMimeType: audioBlob.type || contentType,
+              sampleRate: blobCheck.sampleRate ?? 24000,
+              channels: blobCheck.channels ?? 1,
+              bitsPerSample: 16,
+              durationSec: blobCheck.durationSec ?? null,
+              byteLength: blobCheck.byteLength,
+              playbackStatus: 'ready',
+              source: wasCached || wasDeduplicated ? 'server_cache' : 'gemini_api',
+              timestamp: Date.now(),
+            };
+        setTtsDiagnostics(resolvedDiag);
+        setBrowserDecodeNote(
+          `Header WAV valid (${resolvedDiag.sampleRate || 24000} Hz, ${resolvedDiag.channels || 1} kanal).`,
+        );
+
+        return {
+          blobUrl,
+          source: wasCached || wasDeduplicated ? 'server_cache' : 'gemini_api',
+          monitor: headerMonitor,
+          diagnostics: resolvedDiag,
+        };
+      }
+
+      const rawText = await response.text();
+      const parsed = parseTtsApiResponse(response.status, response.ok, rawText);
+
+      if (parsed.monitor) {
+        setServerMonitor(parsed.monitor);
+      }
+      if (parsed.diagnostics) {
+        setTtsDiagnostics(parsed.diagnostics);
+      }
+
+      if (!parsed.ok || !parsed.audioBase64) {
         throw new StudioTtsHttpError(
-          blobCheck.reason || 'File audio dari server tidak valid untuk diputar.',
-          502,
-          'INVALID_AUDIO_STREAM',
+          parsed.error || 'Gagal menghasilkan audio suara natural dari server.',
+          parsed.statusCode,
+          parsed.errorCode,
+          parsed.diagnostics,
         );
       }
 
-      const lastResult = chunkResults[chunkResults.length - 1];
-      const usedModel = lastResult?.usedModel || ttsModel;
-      const allCached = chunkResults.every((c) => c.wasCached || c.wasDeduplicated);
-
-      await savePersistentAudioClip(cacheKey, audioBlob, finalMimeType, {
-        text,
-        voiceName: targetVoice,
-        styleKey: targetStyle,
-        language: targetLang,
-        model: usedModel,
-        isPublicContent,
-      });
+      const mimeType = parsed.mimeType || 'audio/wav';
+      const savedClip = await savePersistentAudioClip(
+        cacheKey,
+        parsed.audioBase64,
+        mimeType,
+        {
+          text,
+          voiceName: targetVoice,
+          styleKey: targetStyle,
+          language: targetLang,
+          model: parsed.model || ttsModel,
+          isPublicContent,
+        },
+      );
       await refreshAudioLibrary();
 
-      const blobUrl = URL.createObjectURL(audioBlob);
-      audioCacheRef.current.set(cacheKey, blobUrl);
-
-      const resolvedDiag: TtsDiagnosticSnapshot = lastResult?.headerDiag
-        ? {
-            ...lastResult.headerDiag,
-            sampleRate: lastResult.headerDiag.sampleRate ?? blobCheck.sampleRate ?? 24000,
-            channels: lastResult.headerDiag.channels ?? blobCheck.channels ?? 1,
-            durationSec: blobCheck.durationSec ?? lastResult.headerDiag.durationSec ?? null,
-            byteLength: blobCheck.byteLength,
-            playbackStatus: 'ready',
-          }
-        : {
-            backendOk: true,
-            hasValidApiKey: serverHasApiKey ?? true,
-            activeModel: usedModel,
-            quotaState: lastResult?.headerMonitor?.googleQuotaState ?? 'available',
-            httpStatus: 200,
-            errorCode: null,
-            requestDurationMs: 0,
-            conversionStatus: 'native_wav',
-            sourceMimeType: finalMimeType,
-            outputMimeType: finalMimeType,
-            sampleRate: blobCheck.sampleRate ?? 24000,
-            channels: blobCheck.channels ?? 1,
-            bitsPerSample: 16,
-            durationSec: blobCheck.durationSec ?? null,
-            byteLength: blobCheck.byteLength,
-            playbackStatus: 'ready',
-            source: allCached ? 'server_cache' : 'gemini_api',
-            timestamp: Date.now(),
-          };
-      setTtsDiagnostics(resolvedDiag);
-      setBrowserDecodeNote(
-        `Header WAV valid (${resolvedDiag.sampleRate || 24000} Hz, ${resolvedDiag.channels || 1} kanal${
-          chunkResults.length > 1 ? `, gabungan ${chunkResults.length} segmen utuh` : ''
-        }).`,
-      );
+      const blobUrl = savedClip
+        ? URL.createObjectURL(savedClip.audioBlob)
+        : '';
+      if (blobUrl) {
+        audioCacheRef.current.set(cacheKey, blobUrl);
+      }
 
       return {
         blobUrl,
-        source: allCached ? 'server_cache' : 'gemini_api',
-        monitor: lastResult?.headerMonitor,
-        diagnostics: resolvedDiag,
+        source: parsed.cached || parsed.deduplicated ? 'server_cache' : 'gemini_api',
+        monitor: parsed.monitor,
+        diagnostics: parsed.diagnostics,
       };
     })();
 

@@ -168,12 +168,6 @@ export default function Scene3DRenderer({
     rimLight.position.set(-5, 4, -6);
     scene.add(rimLight);
 
-    if (spec.preset === 'classroom') {
-      const warmDeskFill = new THREE.PointLight('#fed7aa', 2.4, 10, 1.5);
-      warmDeskFill.position.set(0, 1.85, 2.8);
-      scene.add(warmDeskFill);
-    }
-
     // Camera + OrbitControls
     const initialW = Math.max(300, container.clientWidth || 640);
     const initialH = Math.max(220, container.clientHeight || 360);
@@ -187,7 +181,7 @@ export default function Scene3DRenderer({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...heroCam.target);
     controls.enablePan = false;
-    controls.minDistance = 2.4;
+    controls.minDistance = 3.2;
     controls.maxDistance = 13.5;
     controls.minPolarAngle = 0.25;
     controls.maxPolarAngle = Math.PI / 2 - 0.06;

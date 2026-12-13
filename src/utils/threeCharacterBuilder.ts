@@ -146,51 +146,25 @@ function buildHeldPropMesh(prop: CharacterHeldProp): THREE.Group | null {
   return null;
 }
 
-function createExpressiveMouthGroup(withTeeth = true): THREE.Group {
+function createExpressiveMouthGroup(): THREE.Group {
   const mouthGroup = new THREE.Group();
   mouthGroup.name = 'mouthGroup';
 
   // Inner mouth cavity for lip-sync animation
   const cavity = new THREE.Mesh(
-    new THREE.SphereGeometry(0.06, 16, 12),
-    new THREE.MeshStandardMaterial({ color: '#4c0519', roughness: 0.65 }),
+    new THREE.SphereGeometry(0.052, 14, 12),
+    new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.55 }),
   );
-  cavity.scale.set(1.36, 0.48, 0.34);
+  cavity.scale.set(1.25, 0.32, 0.45);
   mouthGroup.add(cavity);
-
-  // Subtle warm tongue tucked low inside mouth
-  const tongue = new THREE.Mesh(
-    new THREE.SphereGeometry(0.028, 12, 10),
-    new THREE.MeshStandardMaterial({ color: '#e11d48', roughness: 0.55 }),
-  );
-  tongue.scale.set(1.2, 0.36, 0.4);
-  tongue.position.set(0, -0.02, 0.01);
-  mouthGroup.add(tongue);
-
-  // Crisp Pixar-style curved upper teeth row
-  if (withTeeth) {
-    const teethMat = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      roughness: 0.16,
-      clearcoat: 0.65,
-    });
-    const teethArc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.048, 0.011, 8, 16, Math.PI * 0.72),
-      teethMat,
-    );
-    teethArc.rotation.z = Math.PI * 1.14;
-    teethArc.position.set(0, 0.022, 0.014);
-    teethArc.scale.set(1.16, 0.72, 0.6);
-    mouthGroup.add(teethArc);
-  }
 
   // Warm friendly smile lip rim
   const smile = new THREE.Mesh(
-    new THREE.TorusGeometry(0.068, 0.009, 8, 18, Math.PI * 0.88),
-    new THREE.MeshStandardMaterial({ color: '#9f1239', roughness: 0.42 }),
+    new THREE.TorusGeometry(0.066, 0.014, 8, 18, Math.PI * 0.85),
+    new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.42 }),
   );
-  smile.rotation.z = Math.PI * 1.06;
-  smile.position.z = 0.015;
+  smile.rotation.z = Math.PI * 1.075;
+  smile.position.z = 0.012;
   mouthGroup.add(smile);
 
   return mouthGroup;
@@ -242,19 +216,13 @@ function createCharacterAnimationClips(
     ],
   );
 
-  const isDeskRestPose = pose === 'desk_clasp' || pose === 'seated';
-  const rightArmDeltaZ = isDeskRestPose
-    ? 0.03
-    : species === 'human' && (pose === 'wave' || pose === 'receive_happy' || pose === 'cheer')
+  const rightArmDeltaZ =
+    species === 'human' && (pose === 'wave' || pose === 'receive_happy' || pose === 'cheer')
       ? 0.2
       : species === 'animal'
         ? 0.24
         : 0.09;
-  const rightArmDeltaX = isDeskRestPose
-    ? 0.03
-    : pose === 'present' || pose === 'explore'
-      ? 0.12
-      : 0.05;
+  const rightArmDeltaX = pose === 'present' || pose === 'explore' ? 0.12 : 0.05;
 
   const rightArmZTrack = new THREE.NumberKeyframeTrack(
     `${rightArmGroup.name}.rotation[z]`,
@@ -283,9 +251,9 @@ function createCharacterAnimationClips(
     times,
     [
       baseLeftZ,
-      baseLeftZ - (isDeskRestPose ? 0.03 : species === 'animal' ? 0.24 : 0.08),
+      baseLeftZ - (species === 'animal' ? 0.24 : 0.08),
       baseLeftZ,
-      baseLeftZ + (isDeskRestPose ? 0.03 : species === 'animal' ? 0.18 : 0.06),
+      baseLeftZ + (species === 'animal' ? 0.18 : 0.06),
       baseLeftZ,
     ],
   );
@@ -308,9 +276,9 @@ function createCharacterAnimationClips(
     speakTimes,
     [
       baseRightZ,
-      baseRightZ + (isDeskRestPose ? 0.04 : 0.26),
-      baseRightZ - (isDeskRestPose ? 0.02 : 0.06),
-      baseRightZ + (isDeskRestPose ? 0.04 : 0.22),
+      baseRightZ + 0.26,
+      baseRightZ - 0.06,
+      baseRightZ + 0.22,
       baseRightZ,
     ],
   );
@@ -434,62 +402,12 @@ function buildHumanCharacter(
   group.add(belt);
 
   const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.15, 0.042, 10, 20),
-    spec.outfitStyle ? whiteMat : accentMat,
+    new THREE.TorusGeometry(0.15, 0.045, 10, 20),
+    accentMat,
   );
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 0.96;
   group.add(collar);
-
-  if (spec.outfitStyle === 'uniform_vest' || spec.outfitStyle === 'uniform_tie') {
-    // Crisp folded shirt collar flaps + red knotted tie positioned cleanly ahead of torso
-    const tieMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.42 });
-    const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.074, 0.06), tieMat);
-    tieKnot.position.set(0, 0.905, 0.242);
-    tieKnot.rotation.z = Math.PI / 4;
-    const tieBlade = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.24, 4), tieMat);
-    tieBlade.position.set(0, 0.765, 0.245);
-    tieBlade.rotation.z = Math.PI;
-    tieBlade.rotation.y = Math.PI / 4;
-    tieBlade.scale.set(1.0, 1.0, 0.48);
-    group.add(tieKnot, tieBlade);
-
-    for (const side of [-1, 1] as const) {
-      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.068, 0.045), whiteMat);
-      flap.position.set(side * 0.078, 0.945, 0.215);
-      flap.rotation.z = side * -0.45;
-      flap.rotation.y = side * 0.26;
-      group.add(flap);
-    }
-
-    if (spec.outfitStyle === 'uniform_vest') {
-      // Navy waistcoat vest flanking open white V-front & burgundy suspender straps cleanly on top
-      const vestMat = new THREE.MeshPhysicalMaterial({
-        color: '#1e3a5f',
-        roughness: 0.68,
-        sheen: 0.35,
-      });
-      const suspenderMat = new THREE.MeshStandardMaterial({
-        color: '#7f1d1d',
-        roughness: 0.62,
-      });
-      for (const side of [-1, 1] as const) {
-        const vestSide = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.35, 0.42), vestMat);
-        vestSide.position.set(side * 0.142, 0.68, 0.015);
-        vestSide.rotation.z = side * 0.08;
-        vestSide.castShadow = true;
-        group.add(vestSide);
-
-        const strap = new THREE.Mesh(
-          new THREE.BoxGeometry(0.052, 0.44, 0.465),
-          suspenderMat,
-        );
-        strap.position.set(side * 0.172, 0.74, 0.015);
-        strap.castShadow = true;
-        group.add(strap);
-      }
-    }
-  }
 
   const buildArm = (side: -1 | 1) => {
     const armGroup = new THREE.Group();
@@ -514,23 +432,7 @@ function buildHumanCharacter(
   const leftArmGroup = buildArm(-1);
   const rightArmGroup = buildArm(1);
 
-  if (pose === 'desk_clasp') {
-    // Forearms resting cleanly forward onto foreground desk with clasped hands visible
-    leftArmGroup.rotation.x = -1.08;
-    leftArmGroup.rotation.z = 0.48;
-    rightArmGroup.rotation.x = -1.08;
-    rightArmGroup.rotation.z = -0.48;
-    const claspedHands = new THREE.Mesh(new THREE.SphereGeometry(0.078, 16, 14), skinMat);
-    claspedHands.scale.set(1.25, 0.85, 0.95);
-    claspedHands.position.set(0, 0.62, 0.38);
-    claspedHands.castShadow = true;
-    group.add(claspedHands);
-  } else if (pose === 'seated') {
-    leftArmGroup.rotation.x = -0.95;
-    leftArmGroup.rotation.z = 0.25;
-    rightArmGroup.rotation.x = -0.95;
-    rightArmGroup.rotation.z = -0.25;
-  } else if (pose === 'wave' || pose === 'receive_happy' || pose === 'cheer') {
+  if (pose === 'wave' || pose === 'receive_happy' || pose === 'cheer') {
     rightArmGroup.rotation.z = 2.35;
     rightArmGroup.rotation.x = -0.35;
     leftArmGroup.rotation.z = -0.25;
@@ -630,48 +532,9 @@ function buildHumanCharacter(
   rightCheek.position.x = 0.185;
   headGroup.add(leftCheek, rightCheek);
 
-  const mouthGroup = createExpressiveMouthGroup(true);
-  mouthGroup.position.set(0, -0.105, 0.285);
+  const mouthGroup = createExpressiveMouthGroup();
+  mouthGroup.position.set(0, -0.095, 0.285);
   headGroup.add(mouthGroup);
-
-  // Optional Pixar-style rounded dark glasses frames with clear lenses
-  if (spec.glasses) {
-    const isHeroGlasses = spec.outfitStyle === 'uniform_vest';
-    const frameRadius = isHeroGlasses ? 0.116 : 0.098;
-    const frameTube = isHeroGlasses ? 0.017 : 0.011;
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: '#1e1b18',
-      roughness: 0.3,
-      metalness: 0.15,
-    });
-    const lensMat = new THREE.MeshPhysicalMaterial({
-      color: '#e0f2fe',
-      roughness: 0.08,
-      transparent: true,
-      opacity: 0.14,
-      clearcoat: 1.0,
-    });
-    for (const side of [-1, 1] as const) {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(frameRadius, frameTube, 10, 26),
-        frameMat,
-      );
-      ring.position.set(side * 0.122, 0.032, 0.338);
-      headGroup.add(ring);
-
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(frameRadius - 0.01, 20), lensMat);
-      lens.position.set(side * 0.122, 0.032, 0.336);
-      headGroup.add(lens);
-
-      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.24), frameMat);
-      temple.position.set(side * (0.122 + frameRadius), 0.04, 0.21);
-      temple.rotation.y = side * -0.12;
-      headGroup.add(temple);
-    }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.048, frameTube * 1.25, 0.02), frameMat);
-    bridge.position.set(0, 0.046, 0.342);
-    headGroup.add(bridge);
-  }
 
   const hairCrown = new THREE.Mesh(
     new THREE.SphereGeometry(0.335, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.58),
@@ -682,55 +545,19 @@ function buildHumanCharacter(
   hairCrown.castShadow = true;
   headGroup.add(hairCrown);
 
-  if (spec.accessory === 'wavy_pompadour') {
-    // Lush sculpted swept-up wavy chestnut-brown pompadour locks
-    const locks: Array<{
-      pos: [number, number, number];
-      scale: [number, number, number];
-      rot: [number, number, number];
-      r: number;
-    }> = [
-      { pos: [0, 0.35, 0.04], scale: [1.45, 0.92, 1.05], rot: [-0.25, 0, 0], r: 0.18 },
-      { pos: [-0.14, 0.33, 0.08], scale: [1.1, 0.95, 0.95], rot: [-0.18, 0.2, 0.28], r: 0.15 },
-      { pos: [0.14, 0.34, 0.07], scale: [1.15, 0.98, 0.95], rot: [-0.18, -0.2, -0.25], r: 0.155 },
-      { pos: [0.02, 0.42, 0.0], scale: [1.3, 0.8, 0.95], rot: [-0.35, 0.12, -0.1], r: 0.14 },
-      { pos: [-0.24, 0.23, 0.05], scale: [0.85, 1.15, 0.9], rot: [0.1, 0.2, 0.35], r: 0.125 },
-      { pos: [0.24, 0.24, 0.05], scale: [0.85, 1.15, 0.9], rot: [0.1, -0.2, -0.35], r: 0.125 },
-      { pos: [-0.28, 0.11, -0.04], scale: [0.6, 1.1, 0.9], rot: [0, 0, 0.15], r: 0.11 },
-      { pos: [0.28, 0.11, -0.04], scale: [0.6, 1.1, 0.9], rot: [0, 0, -0.15], r: 0.11 },
-    ];
-    for (const lock of locks) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(lock.r, 16, 14), hairMat);
-      m.position.set(...lock.pos);
-      m.scale.set(...lock.scale);
-      m.rotation.set(...lock.rot);
-      m.castShadow = true;
-      headGroup.add(m);
-    }
-  } else {
-    // Smooth side-swept sculpted bangs that clear the eyebrows cleanly
-    const bangL = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 14), hairMat);
-    bangL.position.set(-0.14, 0.235, 0.14);
-    bangL.scale.set(1.35, 0.52, 0.88);
-    bangL.rotation.set(0.28, 0.15, 0.32);
-    const bangR = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), hairMat);
-    bangR.position.set(0.125, 0.24, 0.145);
-    bangR.scale.set(1.3, 0.5, 0.85);
-    bangR.rotation.set(0.28, -0.15, -0.28);
-    const topSweep = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), hairMat);
-    topSweep.position.set(0, 0.285, 0.08);
-    topSweep.scale.set(1.4, 0.55, 0.9);
-    headGroup.add(bangL, bangR, topSweep);
-
-    if (spec.accessory === 'bob_hair') {
-      for (const side of [-1, 1] as const) {
-        const sideDrop = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.18, 8, 12), hairMat);
-        sideDrop.position.set(side * 0.29, 0.04, -0.02);
-        sideDrop.rotation.z = side * 0.12;
-        headGroup.add(sideDrop);
-      }
-    }
-  }
+  // Smooth side-swept sculpted bangs that clear the eyebrows cleanly
+  const bangL = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 14), hairMat);
+  bangL.position.set(-0.14, 0.235, 0.14);
+  bangL.scale.set(1.35, 0.52, 0.88);
+  bangL.rotation.set(0.28, 0.15, 0.32);
+  const bangR = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), hairMat);
+  bangR.position.set(0.125, 0.24, 0.145);
+  bangR.scale.set(1.3, 0.5, 0.85);
+  bangR.rotation.set(0.28, -0.15, -0.28);
+  const topSweep = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), hairMat);
+  topSweep.position.set(0, 0.285, 0.08);
+  topSweep.scale.set(1.4, 0.55, 0.9);
+  headGroup.add(bangL, bangR, topSweep);
 
   if (spec.accessory === 'ribbon_buns') {
     for (const side of [-1, 1] as const) {
@@ -1066,21 +893,14 @@ export function animateCharacterFrame(
   handle.speakAction.setEffectiveWeight(isSpeaking ? 0.72 : 0);
   handle.mixer.update(clampedDelta);
 
-  // Living vertical bounce & gentle stepping walk (disabled when seated at a classroom desk)
-  const isDeskRestPose = handle.pose === 'desk_clasp' || handle.pose === 'seated';
-  handle.group.position.y =
-    handle.baseY +
-    (isDeskRestPose ? 0 : Math.abs(Math.sin(phase * 2.4)) * 0.024);
+  // Living vertical bounce & gentle stepping walk on human carriers/explorers
+  handle.group.position.y = handle.baseY + Math.abs(Math.sin(phase * 2.4)) * 0.024;
   if (
     handle.species === 'human' &&
     handle.leftLegGroup &&
     handle.rightLegGroup
   ) {
-    const strideAmp = isDeskRestPose
-      ? 0
-      : handle.pose === 'carry_gift' || handle.pose === 'explore'
-        ? 0.14
-        : 0.04;
+    const strideAmp = handle.pose === 'carry_gift' || handle.pose === 'explore' ? 0.14 : 0.04;
     handle.leftLegGroup.rotation.x = Math.sin(phase * 3.1) * strideAmp;
     handle.rightLegGroup.rotation.x = -Math.sin(phase * 3.1) * strideAmp;
   }

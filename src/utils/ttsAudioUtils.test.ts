@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  concatenateWavBytes,
   hasValidRiffWaveHeader,
   isRawPcmMimeType,
   normalizeServerTtsAudio,
   parsePcmMimeParams,
   parseWavHeaderMetadata,
-  splitTextIntoTtsChunks,
   wrapPcm16ToWav,
 } from './ttsAudioUtils.ts';
 
@@ -83,30 +81,3 @@ test('normalizeServerTtsAudio rejects empty payload and passes through small non
   assert.equal(passthrough.byteLength, mockBytes.length);
   assert.equal(passthrough.isValid, true);
 });
-
-test('splitTextIntoTtsChunks splits >1800 char text cleanly on sentence boundaries and concatenateWavBytes stitches valid WAV', () => {
-  const sentence =
-    'Belajar sains bersama karakter 3D EduZone sangat menyenangkan dan mudah dipahami siswa SD. ';
-  const longText = sentence.repeat(30); // ~2670 chars
-  assert.ok(longText.length > 2000);
-
-  const chunks = splitTextIntoTtsChunks(longText, 1800);
-  assert.ok(chunks.length >= 2);
-  for (const chunk of chunks) {
-    assert.ok(chunk.length > 0 && chunk.length <= 1800);
-  }
-  assert.equal(chunks.join(' '), longText.trim());
-
-  const wavA = wrapPcm16ToWav(new Uint8Array(24000), 24000, 1, 16); // 0.5s
-  const wavB = wrapPcm16ToWav(new Uint8Array(24000), 24000, 1, 16); // 0.5s
-  const merged = concatenateWavBytes([wavA, wavB]);
-
-  assert.equal(hasValidRiffWaveHeader(merged), true);
-  const meta = parseWavHeaderMetadata(merged);
-  assert.equal(meta.isValid, true);
-  assert.equal(meta.sampleRate, 24000);
-  assert.equal(meta.channels, 1);
-  assert.equal(meta.dataByteLength, 48000);
-  assert.equal(meta.durationSec, 1);
-});
-

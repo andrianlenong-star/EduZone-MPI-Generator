@@ -22,46 +22,46 @@ export function createEyeIrisTexture(irisHex: string): THREE.CanvasTexture {
   ctx.fillRect(0, 0, 256, 256);
 
   // Subtle sclera rim shading far from iris
-  const rimGrad = ctx.createRadialGradient(128, 128, 92, 128, 128, 128);
+  const rimGrad = ctx.createRadialGradient(128, 128, 86, 128, 128, 128);
   rimGrad.addColorStop(0, 'rgba(255,255,255,0)');
-  rimGrad.addColorStop(1, 'rgba(203,213,225,0.34)');
+  rimGrad.addColorStop(1, 'rgba(203,213,225,0.38)');
   ctx.fillStyle = rimGrad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Outer iris (warm, large animated-film proportion)
+  // Outer iris (proportional expressive animated-film size)
   ctx.beginPath();
-  ctx.arc(128, 128, 54, 0, Math.PI * 2);
+  ctx.arc(128, 128, 36, 0, Math.PI * 2);
   ctx.fillStyle = irisHex;
   ctx.fill();
 
   // Inner luminous iris depth
-  const irisGrad = ctx.createRadialGradient(128, 142, 8, 128, 128, 54);
+  const irisGrad = ctx.createRadialGradient(128, 138, 6, 128, 128, 36);
   irisGrad.addColorStop(0, '#ffffff');
   irisGrad.addColorStop(0.42, irisHex);
   irisGrad.addColorStop(1, '#090d16');
-  ctx.globalAlpha = 0.5;
+  ctx.globalAlpha = 0.48;
   ctx.beginPath();
-  ctx.arc(128, 128, 54, 0, Math.PI * 2);
+  ctx.arc(128, 128, 36, 0, Math.PI * 2);
   ctx.fillStyle = irisGrad;
   ctx.fill();
   ctx.globalAlpha = 1;
 
   // Deep crisp pupil
   ctx.beginPath();
-  ctx.arc(128, 128, 28, 0, Math.PI * 2);
+  ctx.arc(128, 128, 19, 0, Math.PI * 2);
   ctx.fillStyle = '#070b14';
   ctx.fill();
 
   // Primary animated-film catchlight
   ctx.beginPath();
-  ctx.arc(110, 108, 13, 0, Math.PI * 2);
+  ctx.arc(116, 115, 10, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
 
   // Secondary micro catchlight
   ctx.beginPath();
-  ctx.arc(146, 146, 6.2, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.arc(140, 141, 4.8, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.94)';
   ctx.fill();
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -318,90 +318,6 @@ export function createContactShadowMaterial(): THREE.MeshBasicMaterial {
     transparent: true,
     depthWrite: false,
   });
-}
-
-export function createWoodDeskTexture(
-  baseHex = '#c68346',
-  grainHex = '#8d5324',
-): THREE.CanvasTexture {
-  const { canvas, ctx } = createCanvas2d(256, 256);
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Subtle horizontal oak planks & organic wood grain lines
-  ctx.strokeStyle = grainHex;
-  ctx.globalAlpha = 0.24;
-  ctx.lineWidth = 2;
-  for (let y = 12; y < 256; y += 22) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    for (let x = 32; x <= 256; x += 32) {
-      ctx.lineTo(x, y + Math.sin(x * 0.05 + y) * 2.5);
-    }
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 0.14;
-  ctx.fillStyle = '#fef3c7';
-  for (let i = 0; i < 6; i++) {
-    ctx.fillRect(0, i * 44 + 4, 256, 5);
-  }
-  ctx.globalAlpha = 1;
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(2, 1);
-  texture.needsUpdate = true;
-  return texture;
-}
-
-export function createNotebookSheetTexture(accentHex = '#fef08a'): THREE.CanvasTexture {
-  const { canvas, ctx } = createCanvas2d(256, 192);
-  ctx.fillStyle = accentHex;
-  ctx.fillRect(0, 0, 256, 192);
-
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-  ctx.lineWidth = 2;
-  for (let y = 26; y < 176; y += 20) {
-    ctx.beginPath();
-    ctx.moveTo(18, y);
-    ctx.lineTo(238, y);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
-  ctx.beginPath();
-  ctx.moveTo(36, 12);
-  ctx.lineTo(36, 180);
-  ctx.stroke();
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-export function createWindowGlowTexture(): THREE.CanvasTexture {
-  const { canvas, ctx } = createCanvas2d(256, 256);
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#93c5fd');
-  grad.addColorStop(0.55, '#dbeafe');
-  grad.addColorStop(1, '#fef3c7');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Soft sunlit exterior haze
-  const sunGlow = ctx.createRadialGradient(128, 110, 12, 128, 110, 125);
-  sunGlow.addColorStop(0, 'rgba(255, 251, 235, 0.92)');
-  sunGlow.addColorStop(0.6, 'rgba(254, 240, 138, 0.45)');
-  sunGlow.addColorStop(1, 'rgba(147, 197, 253, 0)');
-  ctx.fillStyle = sunGlow;
-  ctx.fillRect(0, 0, 256, 256);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {

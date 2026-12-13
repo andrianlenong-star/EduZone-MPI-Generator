@@ -8,11 +8,8 @@ import {
 } from './threeCharacterBuilder.ts';
 import {
   createGrassGroundTexture,
-  createNotebookSheetTexture,
   createPlanetTexture,
   createSignboardTexture,
-  createWindowGlowTexture,
-  createWoodDeskTexture,
 } from './threeMaterialsAndTextures.ts';
 
 export interface Scene3dRuntimeHandle {
@@ -141,16 +138,13 @@ export function buildScene3dWorld(spec: Scene3dSpec): Scene3dRuntimeHandle {
 
   // 1. Ground stage island + lush skirt
   const isSpace = spec.preset === 'solar_system';
-  const isClassroom = spec.preset === 'classroom';
   const groundTex = isSpace
     ? null
-    : isClassroom
-      ? createWoodDeskTexture('#8f5429', '#5e3214')
-      : createGrassGroundTexture(spec.groundColor, '#16a34a');
+    : createGrassGroundTexture(spec.groundColor, '#16a34a');
   const groundMat = new THREE.MeshStandardMaterial({
     color: isSpace ? '#1e293b' : '#ffffff',
     map: groundTex,
-    roughness: isSpace ? 0.72 : isClassroom ? 0.65 : 0.88,
+    roughness: isSpace ? 0.72 : 0.88,
     metalness: isSpace ? 0.25 : 0.02,
   });
   const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.2, 0.55, 40), groundMat);
@@ -161,7 +155,7 @@ export function buildScene3dWorld(spec: Scene3dSpec): Scene3dRuntimeHandle {
   const earthSkirt = new THREE.Mesh(
     new THREE.CylinderGeometry(7.2, 6.4, 0.65, 36),
     new THREE.MeshStandardMaterial({
-      color: isSpace ? '#0f172a' : isClassroom ? '#4a2810' : '#78350f',
+      color: isSpace ? '#0f172a' : '#78350f',
       roughness: 0.9,
     }),
   );
@@ -169,232 +163,23 @@ export function buildScene3dWorld(spec: Scene3dSpec): Scene3dRuntimeHandle {
   root.add(earthSkirt);
 
   // 2. Decorative 3D Educational Signboard
-  if (!isClassroom) {
-    const signboard = buildSignboard(
-      spec.signboardHeadline,
-      spec.signboardSubline,
-      spec.accentColor,
-    );
-    if (spec.preset === 'water_cycle') {
-      signboard.position.set(1.45, 0, -2.05);
-      signboard.rotation.y = -0.25;
-    } else if (spec.preset === 'solar_system') {
-      signboard.position.set(0, 0, -3.5);
-    } else {
-      signboard.position.set(0, 0, -2.35);
-    }
-    root.add(signboard);
+  const signboard = buildSignboard(
+    spec.signboardHeadline,
+    spec.signboardSubline,
+    spec.accentColor,
+  );
+  if (spec.preset === 'water_cycle') {
+    signboard.position.set(1.45, 0, -2.05);
+    signboard.rotation.y = -0.25;
+  } else if (spec.preset === 'solar_system') {
+    signboard.position.set(0, 0, -3.5);
+  } else {
+    signboard.position.set(0, 0, -2.35);
   }
+  root.add(signboard);
 
   // 3. Preset-Specific 3D Diorama Content
-  if (spec.preset === 'classroom') {
-    const deskTex = createWoodDeskTexture('#cf8a49', '#945624');
-    const woodDeskMat = new THREE.MeshStandardMaterial({
-      map: deskTex,
-      roughness: 0.58,
-      metalness: 0.04,
-    });
-    const darkWoodMat = new THREE.MeshStandardMaterial({
-      color: '#5a3114',
-      roughness: 0.75,
-    });
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: '#2c3849',
-      roughness: 0.88,
-    });
-
-    // Cozy back & side classroom wall backdrop
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(11.5, 4.6, 0.25), wallMat);
-    backWall.position.set(0, 2.25, -3.65);
-    backWall.receiveShadow = true;
-    root.add(backWall);
-
-    // Tall sunlit frosted background windows with mullions
-    const windowGlowMat = new THREE.MeshBasicMaterial({
-      map: createWindowGlowTexture(),
-    });
-    const frameDarkMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5 });
-    for (const wx of [-2.4, 0, 2.4]) {
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 2.6), windowGlowMat);
-      pane.position.set(wx, 2.05, -3.5);
-      root.add(pane);
-
-      const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.65, 0.06), frameDarkMat);
-      mullionV.position.set(wx, 2.05, -3.47);
-      const mullionH = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.06), frameDarkMat);
-      mullionH.position.set(wx, 2.15, -3.47);
-      root.add(mullionV, mullionH);
-    }
-
-    // Wall-mounted EduZone topic plaque neatly centered above middle window sill
-    const boardTex = createSignboardTexture(
-      spec.signboardHeadline,
-      spec.signboardSubline,
-      spec.accentColor,
-    );
-    const plaque = new THREE.Mesh(
-      new THREE.BoxGeometry(1.72, 0.82, 0.06),
-      [
-        darkWoodMat,
-        darkWoodMat,
-        darkWoodMat,
-        darkWoodMat,
-        new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.45 }),
-        darkWoodMat,
-      ],
-    );
-    plaque.position.set(0, 2.9, -3.36);
-    root.add(plaque);
-
-    // Diagonal golden additive sunbeams from sunlit windows
-    const sunbeamMat = new THREE.MeshBasicMaterial({
-      color: '#fde68a',
-      transparent: true,
-      opacity: 0.11,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    for (const [bx, rotZ] of [
-      [-0.85, -0.22],
-      [0.15, -0.14],
-      [1.25, -0.2],
-    ] as const) {
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(1.15, 5.2, 16, 1, true), sunbeamMat);
-      beam.position.set(bx, 2.1, -0.95);
-      beam.rotation.z = rotZ;
-      beam.rotation.x = 0.35;
-      root.add(beam);
-    }
-
-    // Foreground hero oak wooden desk (z = 1.48, top surface y = 0.54)
-    const heroDesk = new THREE.Group();
-    heroDesk.position.set(0, 0, 1.48);
-    const heroTop = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.09, 0.84), woodDeskMat);
-    heroTop.position.y = 0.5;
-    heroTop.castShadow = true;
-    heroTop.receiveShadow = true;
-    const heroTrim = new THREE.Mesh(new THREE.BoxGeometry(4.84, 0.045, 0.88), darkWoodMat);
-    heroTrim.position.y = 0.455;
-    const heroModesty = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.44, 0.08), darkWoodMat);
-    heroModesty.position.set(0, 0.22, -0.26);
-    heroDesk.add(heroTop, heroTrim, heroModesty);
-
-    // Desk worksheets & colorful notebooks matching reference image
-    const yellowPaperMat = new THREE.MeshStandardMaterial({
-      map: createNotebookSheetTexture('#fef08a'),
-      roughness: 0.72,
-    });
-    const whitePaperMat = new THREE.MeshStandardMaterial({
-      map: createNotebookSheetTexture('#ffffff'),
-      roughness: 0.75,
-    });
-    const redCoverMat = new THREE.MeshStandardMaterial({
-      color: '#dc2626',
-      roughness: 0.48,
-    });
-    const yellowPad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.014, 0.5), yellowPaperMat);
-    yellowPad.position.set(-0.08, 0.553, 0.02);
-    yellowPad.rotation.y = 0.04;
-
-    const leftSheet = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.014, 0.54), whitePaperMat);
-    leftSheet.position.set(-1.35, 0.553, 0.04);
-    leftSheet.rotation.y = -0.08;
-
-    const redNotebook = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.028, 0.48), redCoverMat);
-    redNotebook.position.set(1.02, 0.56, 0.03);
-    redNotebook.rotation.y = -0.14;
-    redNotebook.castShadow = true;
-
-    const subWhitePad = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.014, 0.48), whitePaperMat);
-    subWhitePad.position.set(0.95, 0.549, 0.05);
-    subWhitePad.rotation.y = 0.06;
-
-    heroDesk.add(yellowPad, leftSheet, redNotebook, subWhitePad);
-    root.add(heroDesk);
-
-    // Classmate oak wooden desks in depth
-    const studentDeskConfigs: Array<{ pos: [number, number, number]; bookColor: string }> = [
-      { pos: [-1.48, 0, 0.04], bookColor: '#ef4444' },
-      { pos: [1.52, 0, 0.01], bookColor: '#facc15' },
-      { pos: [-2.35, 0, -1.26], bookColor: '#38bdf8' },
-      { pos: [2.35, 0, -1.26], bookColor: '#34d399' },
-    ];
-    for (const cfg of studentDeskConfigs) {
-      const sDesk = new THREE.Group();
-      sDesk.position.set(...cfg.pos);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.07, 0.56), woodDeskMat);
-      top.position.y = 0.48;
-      top.castShadow = true;
-      top.receiveShadow = true;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.44, 0.42), darkWoodMat);
-      frame.position.y = 0.22;
-      const book = new THREE.Mesh(
-        new THREE.BoxGeometry(0.36, 0.03, 0.26),
-        new THREE.MeshStandardMaterial({ color: cfg.bookColor, roughness: 0.55 }),
-      );
-      book.position.set(0.08, 0.53, 0.02);
-      book.rotation.y = 0.12;
-      sDesk.add(top, frame, book);
-      root.add(sDesk);
-    }
-
-    // Colorful softly glowing ceiling bokeh lanterns floating across upper classroom depth
-    const lanternColors = [
-      '#f97316',
-      '#facc15',
-      '#34d399',
-      '#fb7185',
-      '#fb923c',
-      '#38bdf8',
-      '#f472b6',
-      '#fde047',
-    ];
-    const lanterns: Array<{ mesh: THREE.Group; baseY: number; speed: number; phase: number }> = [];
-    for (let i = 0; i < 14; i++) {
-      const color = lanternColors[i % lanternColors.length];
-      const lanternGroup = new THREE.Group();
-      const lx = -3.6 + (i * 0.56);
-      const ly = 1.85 + ((i * 37) % 8) * 0.15;
-      const lz = -1.75 - (i % 3) * 0.55;
-      lanternGroup.position.set(lx, ly, lz);
-
-      const core = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11 + (i % 3) * 0.045, 14, 12),
-        new THREE.MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: 1.15,
-          roughness: 0.25,
-        }),
-      );
-      const halo = new THREE.Mesh(
-        new THREE.SphereGeometry(0.2 + (i % 3) * 0.075, 12, 10),
-        new THREE.MeshBasicMaterial({
-          color,
-          transparent: true,
-          opacity: 0.22,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
-      );
-      lanternGroup.add(core, halo);
-      root.add(lanternGroup);
-      lanterns.push({
-        mesh: lanternGroup,
-        baseY: ly,
-        speed: 0.9 + (i % 4) * 0.25,
-        phase: i * 0.85,
-      });
-    }
-
-    animHooks.push((t) => {
-      for (const item of lanterns) {
-        item.mesh.position.y =
-          item.baseY + Math.sin(t * item.speed + item.phase) * 0.06;
-      }
-    });
-  } else if (spec.preset === 'water_cycle') {
+  if (spec.preset === 'water_cycle') {
     const ocean = new THREE.Mesh(
       new THREE.CylinderGeometry(2.7, 2.7, 0.14, 28),
       new THREE.MeshPhysicalMaterial({

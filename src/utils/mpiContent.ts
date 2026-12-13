@@ -454,79 +454,43 @@ export function buildMpiStandaloneHtml(
       try {
         document.getElementById('audio-status').textContent = 'Menghubungi Studio AI Gemini Neural TTS Free Tier (/api/tts)...';
         abortController = new AbortController();
-        const rawFull = sentences.map((el) => el.textContent.trim()).filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim();
-        const mpiChunks = [];
-        if (rawFull.length <= 1800) {
-          if (rawFull) mpiChunks.push(rawFull);
-        } else {
-          const sents = rawFull.match(/[^.!?]+(?:[.!?]+|$)/g) || [rawFull];
-          let cur = '';
-          for (const s of sents) {
-            const p = s.trim();
-            if (!p) continue;
-            if (!cur) cur = p.slice(0, 1800);
-            else if (cur.length + 1 + p.length <= 1800) cur += ' ' + p;
-            else { mpiChunks.push(cur); cur = p.slice(0, 1800); }
-          }
-          if (cur) mpiChunks.push(cur);
-        }
+        const fullText = sentences.map((el) => el.textContent.trim()).filter(Boolean).join(' ').slice(0, 2000);
         const isCrossOrigin = Boolean(apiBase && apiBase !== window.location.origin);
         const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
         if (token) headers['Authorization'] = 'Bearer ' + token;
 
-        const wavParts = [];
-        for (let ci = 0; ci < mpiChunks.length; ci++) {
-          if (mpiChunks.length > 1) {
-            document.getElementById('audio-status').textContent = 'Menghubungi Studio AI Gemini Neural (' + (ci + 1) + '/' + mpiChunks.length + ')...';
+        const res = await fetch(apiBase + '/api/tts', {
+          method: 'POST',
+          credentials: isCrossOrigin ? 'omit' : 'include',
+          headers,
+          signal: abortController.signal,
+          body: JSON.stringify({
+            text: fullText,
+            voiceName: 'Kore',
+            model: 'gemini-3.8-flash-lite-tts',
+            styleKey: 'studio_narrator',
+            expressionLevel: 'natural',
+            language: 'id-ID',
+            responseFormat: 'binary',
+          }),
+        });
+        if (!res.ok) {
+          if (res.status === 401) {
+            document.getElementById('mpi-bridge-panel').open = true;
+            throw new Error('Autentikasi Bridge diperlukan (401). Masukkan Token Sesi Guru di panel Bridge Studio AI.');
           }
-          const res = await fetch(apiBase + '/api/tts', {
-            method: 'POST',
-            credentials: isCrossOrigin ? 'omit' : 'include',
-            headers,
-            signal: abortController.signal,
-            body: JSON.stringify({
-              text: mpiChunks[ci],
-              voiceName: 'Kore',
-              model: 'gemini-3.8-flash-lite-tts',
-              styleKey: 'studio_narrator',
-              expressionLevel: 'natural',
-              language: 'id-ID',
-              responseFormat: 'binary',
-            }),
-          });
-          if (!res.ok) {
-            if (res.status === 401) {
-              document.getElementById('mpi-bridge-panel').open = true;
-              throw new Error('Autentikasi Bridge diperlukan (401). Masukkan Token Sesi Guru di panel Bridge Studio AI.');
-            }
-            const errJson = await res.json().catch(() => ({}));
-            throw new Error(errJson.error || 'Kuota / layanan Studio AI Free Tier belum tersedia (HTTP ' + res.status + ').');
-          }
-          const ct = (res.headers.get('content-type') || '').toLowerCase();
-          if (ct.startsWith('audio/')) {
-            wavParts.push(new Uint8Array(await res.arrayBuffer()));
-          } else {
-            const json = await res.json();
-            if (!json.audioBase64) throw new Error(json.error || 'Audio Studio AI tidak tersedia.');
-            const bin = atob(json.audioBase64);
-            const arr = new Uint8Array(bin.length);
-            for (let b = 0; b < bin.length; b++) arr[b] = bin.charCodeAt(b);
-            wavParts.push(arr);
-          }
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.error || 'Kuota / layanan Studio AI Free Tier belum tersedia (HTTP ' + res.status + ').');
         }
-        let mergedWav = wavParts[0] || new Uint8Array(0);
-        if (wavParts.length > 1) {
-          const pcms = wavParts.map((b) => (b.length > 44 ? b.subarray(44) : b));
-          const totalPcm = pcms.reduce((s, p) => s + p.byteLength, 0);
-          mergedWav = new Uint8Array(44 + totalPcm);
-          mergedWav.set(wavParts[0].subarray(0, 44), 0);
-          const dv = new DataView(mergedWav.buffer);
-          dv.setUint32(4, 36 + totalPcm, true);
-          dv.setUint32(40, totalPcm, true);
-          let pos = 44;
-          for (const p of pcms) { mergedWav.set(p, pos); pos += p.byteLength; }
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.startsWith('audio/')) {
+          const blob = await res.blob();
+          studioFetchedSrc = URL.createObjectURL(blob);
+        } else {
+          const json = await res.json();
+          if (!json.audioBase64) throw new Error(json.error || 'Audio Studio AI tidak tersedia.');
+          studioFetchedSrc = 'data:' + (json.mimeType || 'audio/wav') + ';base64,' + json.audioBase64;
         }
-        studioFetchedSrc = URL.createObjectURL(new Blob([mergedWav], { type: 'audio/wav' }));
         if (!isPlaying || isPaused) return;
         playAudioSource(studioFetchedSrc, currentIdx);
         document.getElementById('audio-status').textContent = 'Memutar suara Studio AI Gemini Neural TTS Free Tier.';
@@ -644,20 +608,19 @@ export function buildMpiStandaloneHtml(
         stage.style.display = 'block';
         stage.innerHTML = '';
         const w = stage.clientWidth || 640;
-        const h = 340;
+        const h = 320;
         const isSpace = DATA.preset === 'solar_system';
-        const isClassroom = !isSpace && DATA.preset !== 'water_cycle' && DATA.preset !== 'ecosystem';
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(isSpace ? '#0f172a' : isClassroom ? '#8fbde0' : '#dbeafe');
-        const camera = new THREE.PerspectiveCamera(isClassroom ? 38 : 42, w / h, 0.1, 60);
-        camera.position.set(0, isClassroom ? 1.82 : 2.25, isClassroom ? 4.45 : 6.2);
+        scene.background = new THREE.Color(isSpace ? '#0f172a' : '#dbeafe');
+        const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 60);
+        camera.position.set(0, 2.25, 6.2);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(w, h);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = isClassroom ? 1.02 : 0.96;
+        renderer.toneMappingExposure = 0.96;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFShadowMap;
         stage.appendChild(renderer.domElement);
@@ -665,31 +628,52 @@ export function buildMpiStandaloneHtml(
         const pmrem = new THREE.PMREMGenerator(renderer);
         const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
         scene.environment = envTex;
-        scene.environmentIntensity = isClassroom ? 0.62 : 0.55;
+        scene.environmentIntensity = 0.55;
         pmrem.dispose();
 
-        scene.add(new THREE.HemisphereLight('#fffdf5', isSpace ? '#1e293b' : isClassroom ? '#6e523a' : '#4ade80', isClassroom ? 0.78 : 0.65));
-        const sun = new THREE.DirectionalLight('#fff5db', isClassroom ? 1.75 : 1.45);
-        sun.position.set(isClassroom ? -2.2 : 4.5, 7, isClassroom ? -3.5 : 4.5);
+        scene.add(new THREE.HemisphereLight('#ffffff', isSpace ? '#1e293b' : '#4ade80', 0.65));
+        const sun = new THREE.DirectionalLight('#fffbeb', 1.45);
+        sun.position.set(4.5, 7, 4.5);
         sun.castShadow = true;
         scene.add(sun);
-        const rim = new THREE.DirectionalLight(isClassroom ? '#ffedd5' : '#bae6fd', isClassroom ? 0.95 : 0.55);
-        rim.position.set(isClassroom ? 1.8 : -4, isClassroom ? 2.4 : 3.5, isClassroom ? 4.2 : -5);
+        const rim = new THREE.DirectionalLight('#bae6fd', 0.55);
+        rim.position.set(-4, 3.5, -5);
         scene.add(rim);
-        if (isClassroom) {
-          const heroWarm = new THREE.PointLight('#ffe7c2', 1.35, 9);
-          heroWarm.position.set(0, 2.0, 2.5);
-          scene.add(heroWarm);
-        }
 
         const controls = new OrbitControls(camera, renderer.domElement);
-        controls.target.set(0, isClassroom ? 1.05 : 0.85, isClassroom ? 0.65 : 0.2);
+        controls.target.set(0, 0.85, 0.2);
         controls.enableDamping = true;
-        controls.autoRotate = !isClassroom;
-        controls.autoRotateSpeed = 0.4;
-        controls.minDistance = 2.4;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.45;
+        controls.minDistance = 3.2;
         controls.maxDistance = 10;
-        controls.maxPolarAngle = Math.PI / 2 - 0.04;
+        controls.maxPolarAngle = Math.PI / 2 - 0.06;
+
+        const makeGroundTex = () => {
+          const cv = document.createElement('canvas');
+          cv.width = 256; cv.height = 256;
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = isSpace ? '#1e293b' : '#4ade80';
+          ctx.fillRect(0, 0, 256, 256);
+          ctx.fillStyle = isSpace ? '#334155' : '#16a34a';
+          ctx.globalAlpha = 0.22;
+          for (let i = 0; i < 36; i++) {
+            ctx.beginPath();
+            ctx.arc((i * 53) % 256, (i * 97) % 256, 10 + (i % 4) * 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const t = new THREE.CanvasTexture(cv);
+          t.colorSpace = THREE.SRGBColorSpace;
+          return t;
+        };
+
+        const ground = new THREE.Mesh(
+          new THREE.CylinderGeometry(4.2, 4.5, 0.45, 36),
+          new THREE.MeshStandardMaterial({ map: makeGroundTex(), roughness: 0.85 })
+        );
+        ground.position.y = -0.225;
+        ground.receiveShadow = true;
+        scene.add(ground);
 
         const makeEyeTex = (irisHex) => {
           const cv = document.createElement('canvas');
@@ -697,244 +681,123 @@ export function buildMpiStandaloneHtml(
           const ctx = cv.getContext('2d');
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, 256, 256);
-          ctx.beginPath(); ctx.arc(128, 128, 36, 0, Math.PI * 2); ctx.fillStyle = irisHex; ctx.fill();
+          ctx.beginPath(); ctx.arc(128, 128, 34, 0, Math.PI * 2); ctx.fillStyle = irisHex; ctx.fill();
           ctx.beginPath(); ctx.arc(128, 128, 18, 0, Math.PI * 2); ctx.fillStyle = '#090d16'; ctx.fill();
-          ctx.beginPath(); ctx.arc(115, 114, 9, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+          ctx.beginPath(); ctx.arc(116, 115, 9, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
           ctx.beginPath(); ctx.arc(138, 138, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
           const t = new THREE.CanvasTexture(cv);
           t.colorSpace = THREE.SRGBColorSpace;
           return t;
         };
 
-        const makeWoodTex = (baseHex, stripeHex) => {
-          const cv = document.createElement('canvas');
-          cv.width = 256; cv.height = 256;
-          const ctx = cv.getContext('2d');
-          ctx.fillStyle = baseHex;
-          ctx.fillRect(0, 0, 256, 256);
-          ctx.fillStyle = stripeHex;
-          ctx.globalAlpha = 0.22;
-          for (let i = 0; i < 18; i++) ctx.fillRect(0, i * 14, 256, 4);
-          const t = new THREE.CanvasTexture(cv);
-          t.colorSpace = THREE.SRGBColorSpace;
-          return t;
+        const makeTree = (x, z, s) => {
+          const tr = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * s, 0.16 * s, 0.9 * s, 10), new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.88 }));
+          trunk.position.y = 0.45 * s; trunk.castShadow = true; tr.add(trunk);
+          const lMat = new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.72 });
+          [[0, 1.15, 0, 0.52], [-0.3, 0.95, 0.12, 0.38], [0.3, 0.98, -0.1, 0.38]].forEach(([px, py, pz, r]) => {
+            const p = new THREE.Mesh(new THREE.SphereGeometry(r * s, 14, 12), lMat);
+            p.position.set(px * s, py * s, pz * s); p.castShadow = true; tr.add(p);
+          });
+          tr.position.set(x, 0, z);
+          scene.add(tr);
         };
+        if (!isSpace) { makeTree(-2.7, -1.5, 1.0); makeTree(2.8, -1.6, 0.9); }
 
         const makePixarKid = (cfg) => {
           const g = new THREE.Group();
-          const skinMat = new THREE.MeshPhysicalMaterial({ color: cfg.skin, roughness: 0.48, clearcoat: 0.1, sheen: 0.35 });
-          const shirtMat = new THREE.MeshPhysicalMaterial({ color: cfg.shirt, roughness: 0.72, sheen: 0.42 });
-          const pantMat = new THREE.MeshStandardMaterial({ color: cfg.pants, roughness: 0.74 });
-          const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.56 });
-          const accentMat = new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.45 });
+          const skinMat = new THREE.MeshPhysicalMaterial({ color: cfg.skin, roughness: 0.55, clearcoat: 0.08, sheen: 0.25 });
+          const shirtMat = new THREE.MeshPhysicalMaterial({ color: cfg.shirt, roughness: 0.75, sheen: 0.4 });
+          const pantMat = new THREE.MeshStandardMaterial({ color: cfg.pants, roughness: 0.75 });
+          const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.6 });
+          const accentMat = new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.48 });
 
-          const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.2, 8, 10), pantMat);
-          legL.position.set(-0.13, 0.26, 0); legL.castShadow = true; g.add(legL);
-          const legR = legL.clone(); legR.position.x = 0.13; g.add(legR);
+          [-0.13, 0.13].forEach((lx) => {
+            const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.2, 8, 10), pantMat);
+            leg.position.set(lx, 0.26, 0); leg.castShadow = true; g.add(leg);
+            const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.11, 8, 10), accentMat);
+            shoe.rotation.x = Math.PI / 2; shoe.position.set(lx, 0.08, 0.04); shoe.castShadow = true; g.add(shoe);
+          });
 
           const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.3, 10, 16), shirtMat);
-          torso.position.y = 0.66; torso.scale.set(1.06, 1, 0.88); torso.castShadow = true; g.add(torso);
+          torso.position.y = 0.66; torso.scale.set(1.05, 1, 0.88); torso.castShadow = true; g.add(torso);
 
-          if (cfg.vest) {
-            const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.228, 0.26, 10, 16), new THREE.MeshPhysicalMaterial({ color: '#1e3a5f', roughness: 0.78, sheen: 0.45 }));
-            vest.position.set(0, 0.64, 0.01); vest.scale.set(1.06, 0.96, 0.9); vest.castShadow = true; g.add(vest);
-            [-0.125, 0.125].forEach((sx) => {
-              const strap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.36, 0.05), new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.65 }));
-              strap.position.set(sx, 0.68, 0.185); g.add(strap);
-            });
-            const tieMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.48 });
-            const knot = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 10), tieMat);
-            knot.position.set(0, 0.835, 0.21); g.add(knot);
-            const tieBlade = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.22, 6), tieMat);
-            tieBlade.rotation.z = Math.PI; tieBlade.position.set(0, 0.70, 0.218); g.add(tieBlade);
-          } else if (cfg.tie) {
-            const tieBlade = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.19, 6), new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.48 }));
-            tieBlade.rotation.z = Math.PI; tieBlade.position.set(0, 0.72, 0.21); g.add(tieBlade);
-          }
-
-          const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.23, 8, 10), shirtMat);
-          const armR = armL.clone();
-          if (cfg.deskClasp) {
-            armL.position.set(-0.22, 0.62, 0.22); armL.rotation.set(-0.92, 0, -0.45);
-            armR.position.set(0.22, 0.62, 0.22); armR.rotation.set(-0.92, 0, 0.45);
-            const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), skinMat);
-            hand.scale.set(1.25, 0.8, 0.9); hand.position.set(0, 0.56, 0.37); g.add(hand);
-          } else {
-            armL.position.set(-0.28, 0.68, 0.04); armL.rotation.z = 0.24;
-            armR.position.set(0.28, 0.74, 0.08); armR.rotation.z = -0.55;
-          }
-          armL.castShadow = true; armR.castShadow = true; g.add(armL, armR);
+          const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.22, 8, 10), shirtMat);
+          armL.position.set(-0.28, 0.68, 0.04); armL.rotation.z = 0.24; armL.castShadow = true; g.add(armL);
+          const armR = armL.clone(); armR.position.set(0.28, 0.74, 0.08); armR.rotation.z = -0.55; g.add(armR);
 
           const headG = new THREE.Group();
           headG.position.y = 1.16;
-          const head = new THREE.Mesh(new THREE.SphereGeometry(0.295, 28, 24), skinMat);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.29, 26, 22), skinMat);
           head.castShadow = true; headG.add(head);
 
-          const eyeMat = new THREE.MeshPhysicalMaterial({ map: makeEyeTex(cfg.eye), roughness: 0.1, clearcoat: 0.95 });
+          const eyeMat = new THREE.MeshPhysicalMaterial({ map: makeEyeTex(cfg.eye), roughness: 0.12, clearcoat: 0.9 });
           [-0.105, 0.105].forEach((ex, i) => {
-            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 18, 16), eyeMat);
-            eye.position.set(ex, 0.03, 0.242); eye.rotation.y = -Math.PI / 2; headG.add(eye);
-            const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.015, 0.06, 6, 8), hairMat);
-            brow.rotation.z = Math.PI / 2 + (i === 0 ? 0.12 : -0.12);
-            brow.position.set(ex, 0.13, 0.26); headG.add(brow);
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.084, 18, 16), eyeMat);
+            eye.position.set(ex, 0.03, 0.24); eye.rotation.y = -Math.PI / 2; headG.add(eye);
+            const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.055, 6, 8), hairMat);
+            brow.rotation.z = Math.PI / 2 + (i === 0 ? 0.1 : -0.1);
+            brow.position.set(ex, 0.125, 0.255); headG.add(brow);
           });
-          if (cfg.glasses) {
-            const frameMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.32, metalness: 0.2 });
-            [-0.105, 0.105].forEach((gx) => {
-              const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.016, 12, 24), frameMat);
-              rimRing.position.set(gx, 0.03, 0.295); headG.add(rimRing);
-            });
-            const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.018, 0.018), frameMat);
-            bridge.position.set(0, 0.045, 0.298); headG.add(bridge);
-          }
+          const nose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), skinMat);
+          nose.position.set(0, -0.02, 0.29); headG.add(nose);
 
-          const nose = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 12), skinMat);
-          nose.position.set(0, -0.02, 0.295); headG.add(nose);
+          const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), new THREE.MeshStandardMaterial({ color: '#9f1239' }));
+          mouth.scale.set(1.25, 0.35, 0.45); mouth.position.set(0, -0.085, 0.265); headG.add(mouth);
 
-          const mouthG = new THREE.Group();
-          mouthG.position.set(0, -0.09, 0.268);
-          const cavity = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), new THREE.MeshStandardMaterial({ color: '#4c0519', roughness: 0.7 }));
-          cavity.scale.set(1.42, 0.65, 0.42); mouthG.add(cavity);
-          const teeth = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.048, 0.022, 14, 1, false, -0.8, 1.6), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 }));
-          teeth.position.set(0, 0.015, 0.008); mouthG.add(teeth);
-          headG.add(mouthG);
+          const crown = new THREE.Mesh(new THREE.SphereGeometry(0.305, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+          crown.position.set(0, 0.045, -0.055); crown.rotation.x = -0.45; headG.add(crown);
 
-          const crown = new THREE.Mesh(new THREE.SphereGeometry(0.308, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-          crown.position.set(0, 0.05, -0.05); crown.rotation.x = -0.42; headG.add(crown);
-
-          if (cfg.pompadour) {
-            for (let i = -3; i <= 3; i++) {
-              const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.088 - Math.abs(i) * 0.01, 0.16, 8, 10), hairMat);
-              lock.position.set(i * 0.068, 0.305 - Math.abs(i) * 0.018, 0.04 - Math.abs(i) * 0.015);
-              lock.rotation.set(-0.22, 0, i * 0.18);
-              lock.castShadow = true; headG.add(lock);
-            }
-          } else if (cfg.buns) {
+          if (cfg.buns) {
             [-1, 1].forEach((s) => {
               const bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 14), hairMat);
               bun.position.set(s * 0.25, 0.22, -0.06); headG.add(bun);
             });
           } else {
-            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.318, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), accentMat);
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.315, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), accentMat);
             cap.position.set(0, 0.05, -0.01); cap.rotation.x = -0.18; headG.add(cap);
           }
-
           g.add(headG);
-          g.position.set(cfg.x, cfg.y || 0, cfg.z || 0.35);
-          g.rotation.y = cfg.rotY || 0;
+          g.position.set(cfg.x, 0, 0.35);
+          g.rotation.y = cfg.x < 0 ? 0.25 : -0.25;
           scene.add(g);
-          return { g, headG, armR, mouthG, phase: cfg.x, deskClasp: !!cfg.deskClasp, baseY: cfg.y || 0 };
+          return { g, headG, armR, mouth, phase: cfg.x };
         };
 
-        const lanterns = [];
-        if (isClassroom) {
-          const floor = new THREE.Mesh(
-            new THREE.PlaneGeometry(14, 12),
-            new THREE.MeshStandardMaterial({ map: makeWoodTex('#9a6a3f', '#6b4222'), roughness: 0.72 })
-          );
-          floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+        const kiki = makePixarKid({ x: -1.05, skin: '#f6c59f', shirt: '#facc15', pants: '#0284c7', hair: '#2d1e1b', eye: '#2e2459', accent: '#fb7185', buns: true });
+        const raka = makePixarKid({ x: 1.05, skin: '#eab38f', shirt: '#4f46e5', pants: '#d97706', hair: '#3e2723', eye: '#3f2a1d', accent: '#10b981', buns: false });
 
-          const wall = new THREE.Mesh(new THREE.BoxGeometry(14, 5.2, 0.2), new THREE.MeshStandardMaterial({ color: '#e2ecf5', roughness: 0.85 }));
-          wall.position.set(0, 2.6, -3.9); scene.add(wall);
-
-          const winMat = new THREE.MeshBasicMaterial({ color: '#eef8ff' });
-          const mullionMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.55 });
-          [-2.8, 0, 2.8].forEach((wx) => {
-            const pane = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 2.45), winMat);
-            pane.position.set(wx, 2.65, -3.76); scene.add(pane);
-            const barV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.48, 0.08), mullionMat);
-            barV.position.set(wx, 2.65, -3.73); scene.add(barV);
-            const barH = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.07, 0.08), mullionMat);
-            barH.position.set(wx, 2.75, -3.73); scene.add(barH);
-            const beam = new THREE.Mesh(
-              new THREE.ConeGeometry(1.15, 5.4, 14, 1, true),
-              new THREE.MeshBasicMaterial({ color: '#fef08a', transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending })
-            );
-            beam.position.set(wx * 0.75, 2.2, -1.6); beam.rotation.x = 0.72; beam.rotation.z = -0.18; scene.add(beam);
-          });
-
-          const lanternColors = ['#fb923c', '#f472b6', '#4ade80', '#facc15', '#38bdf8', '#c084fc'];
-          for (let i = 0; i < 10; i++) {
-            const c = lanternColors[i % lanternColors.length];
-            const orb = new THREE.Mesh(
-              new THREE.SphereGeometry(0.14 + (i % 3) * 0.05, 16, 14),
-              new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.8, roughness: 0.3 })
-            );
-            const baseY = 2.55 + (i % 3) * 0.35;
-            orb.position.set(-3.4 + i * 0.76, baseY, -2.6 + (i % 2) * 0.9);
-            scene.add(orb);
-            lanterns.push({ orb, baseY, phase: i * 0.7 });
-          }
-
-          const heroDesk = new THREE.Mesh(
-            new THREE.BoxGeometry(3.2, 0.12, 0.95),
-            new THREE.MeshStandardMaterial({ map: makeWoodTex('#b87943', '#8a5428'), roughness: 0.58 })
-          );
-          heroDesk.position.set(0, 0.62, 1.48); heroDesk.castShadow = true; heroDesk.receiveShadow = true; scene.add(heroDesk);
-          [-1.38, 1.38].forEach((lx) => {
-            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.8), new THREE.MeshStandardMaterial({ color: '#6b4222', roughness: 0.75 }));
-            leg.position.set(lx, 0.31, 1.48); scene.add(leg);
-          });
-          [-0.95, -0.25, 0.25].forEach((px, idx) => {
-            const paper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.015, 0.32), new THREE.MeshStandardMaterial({ color: idx === 0 ? '#f8fafc' : '#fde68a', roughness: 0.85 }));
-            paper.position.set(px, 0.688, 1.44); paper.rotation.y = (idx - 1) * 0.06; scene.add(paper);
-          });
-          const redBook = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.34), new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 }));
-          redBook.position.set(0.95, 0.702, 1.46); redBook.rotation.y = -0.14; scene.add(redBook);
-
-          [-1.35, 1.35].forEach((dx) => {
-            const sideDesk = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.09, 0.62), new THREE.MeshStandardMaterial({ map: makeWoodTex('#b87943', '#8a5428'), roughness: 0.62 }));
-            sideDesk.position.set(dx, 0.58, 0.2); sideDesk.castShadow = true; scene.add(sideDesk);
-          });
-        } else {
-          const ground = new THREE.Mesh(
-            new THREE.CylinderGeometry(4.2, 4.5, 0.45, 36),
-            new THREE.MeshStandardMaterial({ map: makeWoodTex(isSpace ? '#1e293b' : '#4ade80', isSpace ? '#334155' : '#16a34a'), roughness: 0.85 })
-          );
-          ground.position.y = -0.225; ground.receiveShadow = true; scene.add(ground);
-        }
-
-        const budi = isClassroom
-          ? makePixarKid({ x: 0, y: 0.04, z: 0.92, rotY: 0, skin: '#f6c59f', shirt: '#f8fafc', pants: '#1e293b', hair: '#5a321f', eye: '#3e2723', accent: '#dc2626', glasses: true, vest: true, deskClasp: true, pompadour: true })
-          : null;
-        const kiki = makePixarKid({ x: isClassroom ? -1.35 : -1.05, y: 0, z: isClassroom ? -0.18 : 0.35, rotY: 0.16, skin: '#f6c59f', shirt: '#facc15', pants: '#0284c7', hair: '#2d1e1b', eye: '#2e2459', accent: '#fb7185', buns: true, tie: isClassroom });
-        const raka = makePixarKid({ x: isClassroom ? 1.35 : 1.05, y: 0, z: isClassroom ? -0.18 : 0.35, rotY: -0.16, skin: '#eab38f', shirt: '#4f46e5', pants: '#d97706', hair: '#3e2723', eye: '#3f2a1d', accent: '#10b981', glasses: isClassroom, tie: isClassroom });
-
+        // Lobi si Kelinci
         const lobi = new THREE.Group();
         const furMat = new THREE.MeshPhysicalMaterial({ color: '#fff7ed', roughness: 0.6, sheen: 0.45 });
-        const lobiBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.18, 8, 14), furMat);
-        lobiBody.position.y = 0.25; lobiBody.castShadow = true; lobi.add(lobiBody);
-        const lobiHead = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 16), furMat);
-        lobiHead.position.set(0, 0.52, 0.03); lobiHead.castShadow = true; lobi.add(lobiHead);
+        const lobiBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.2, 8, 14), furMat);
+        lobiBody.position.y = 0.28; lobiBody.castShadow = true; lobi.add(lobiBody);
+        const lobiHead = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 16), furMat);
+        lobiHead.position.set(0, 0.58, 0.03); lobiHead.castShadow = true; lobi.add(lobiHead);
         [-1, 1].forEach((s) => {
-          const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.24, 8, 10), furMat);
-          ear.position.set(s * 0.09, 0.78, 0); ear.rotation.z = s * -0.16; lobi.add(ear);
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), new THREE.MeshPhysicalMaterial({ map: makeEyeTex('#1e1b4b'), roughness: 0.12, clearcoat: 0.9 }));
-          eye.position.set(s * 0.075, 0.54, 0.175); eye.rotation.y = -Math.PI / 2; lobi.add(eye);
+          const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.26, 8, 10), furMat);
+          ear.position.set(s * 0.095, 0.86, 0); ear.rotation.z = s * -0.16; lobi.add(ear);
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 12), new THREE.MeshPhysicalMaterial({ map: makeEyeTex('#1e1b4b'), roughness: 0.12, clearcoat: 0.9 }));
+          eye.position.set(s * 0.08, 0.6, 0.19); eye.rotation.y = -Math.PI / 2; lobi.add(eye);
         });
-        lobi.position.set(isClassroom ? -0.78 : 0, isClassroom ? 0.58 : 0, isClassroom ? 1.38 : 0.95);
-        lobi.scale.setScalar(isClassroom ? 0.75 : 1);
+        lobi.position.set(0, 0, 0.95);
         scene.add(lobi);
 
-        badge.textContent = isClassroom ? 'EduZone 3D Ruang Kelas PixarArt Aktif' : 'EduZone 3D PixarArt Aktif';
-        info.textContent = isClassroom
-          ? 'Panggung 3D Ruang Kelas PixarArt aktif (seret untuk putar kamera; Budi, Kiki, Raka & Lobi sinkron lip-sync narasi).'
-          : 'Panggung 3D PixarArt interaktif aktif (seret untuk putar kamera; Kiki, Raka & Lobi sinkron lip-sync narasi).';
+        badge.textContent = 'EduZone 3D PixarArt Aktif';
+        info.textContent = 'Panggung 3D PixarArt interaktif aktif (seret untuk putar kamera; Kiki, Raka & Lobi sinkron lip-sync narasi).';
 
-        const cast = budi ? [budi, kiki, raka] : [kiki, raka];
         const startMs = performance.now();
         (function tick() {
           requestAnimationFrame(tick);
           const t = (performance.now() - startMs) / 1000;
-          cast.forEach((ch) => {
-            ch.g.position.y = ch.baseY + (ch.deskClasp ? Math.sin(t * 1.4) * 0.008 : Math.abs(Math.sin(t * 2.1 + ch.phase)) * 0.03);
-            ch.headG.rotation.y = Math.sin(t * 0.9 + ch.phase) * 0.075;
-            if (!ch.deskClasp) ch.armR.rotation.z = -0.55 + Math.sin(t * 2.4 + ch.phase) * 0.18;
-            const sy = window.__eduzone3dSpeaking ? 0.7 + Math.abs(Math.sin(t * 13)) * 1.15 : 0.65;
-            ch.mouthG.scale.set(1, sy, 1);
+          [kiki, raka].forEach((ch) => {
+            ch.g.position.y = Math.abs(Math.sin(t * 2.1 + ch.phase)) * 0.035;
+            ch.headG.rotation.y = Math.sin(t * 0.9 + ch.phase) * 0.08;
+            ch.armR.rotation.z = -0.55 + Math.sin(t * 2.4 + ch.phase) * 0.18;
+            const sy = window.__eduzone3dSpeaking ? 0.45 + Math.abs(Math.sin(t * 13)) * 1.35 : 0.35;
+            ch.mouth.scale.set(1.25, sy, 0.45);
           });
-          lanterns.forEach((l) => { l.orb.position.y = l.baseY + Math.sin(t * 1.3 + l.phase) * 0.06; });
-          lobi.position.y = (isClassroom ? 0.58 : 0) + Math.abs(Math.sin(t * 2.6)) * 0.035;
+          lobi.position.y = Math.abs(Math.sin(t * 2.6)) * 0.045;
           controls.update();
           renderer.render(scene, camera);
         })();

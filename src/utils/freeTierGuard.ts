@@ -141,7 +141,7 @@ export interface FreeTierAuditReport {
 }
 
 export function buildFreeTierAuditReport(
-  ttsDailyLimit = 25,
+  ttsDailyLimit = 8,
   mpiAndVectorDailyLimit = 15,
 ): FreeTierAuditReport {
   return {

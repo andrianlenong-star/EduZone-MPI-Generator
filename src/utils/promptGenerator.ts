@@ -228,12 +228,12 @@ export function generatePromptText(input: PromptInput, apiBaseUrl = ''): string 
   finalPrompt += `  Resep Implementasi Three.js Wajib (gunakan ESM langsung tanpa bundler):\n`;
   finalPrompt += `  * Import \`THREE\` dari \`https://esm.sh/three@0.187.0\`, \`OrbitControls\` dari \`https://esm.sh/three@0.187.0/examples/jsm/controls/OrbitControls.js\`, dan \`RoomEnvironment\` dari \`https://esm.sh/three@0.187.0/examples/jsm/environments/RoomEnvironment.js\`.\n`;
   finalPrompt += `  * Aktifkan \`ACESFilmicToneMapping\`, \`PCFShadowMap\`, \`PMREMGenerator\` + \`RoomEnvironment\`, \`HemisphereLight\`, \`DirectionalLight\` hangat + rim light.\n`;
-  finalPrompt += `  * Bentuk karakter 3D proporsional PixarArt (TIDAK boleh hanya tabung/silinder polos tanpa wajah!): buat kepala bulat lembut, tekstur mata besar berkilau (\`MeshPhysicalMaterial\` \`clearcoat: 1.0\` + \`CanvasTexture\` iris + dua titik catchlight putih), alis melengkung, pipi merona, senyum lebar dengan lengkung gigi atas putih bersih & animasi lip-sync, rambut bergelombang berlapis/bervolume (atau cepol kembar pita Kiki / topi petualang Raka), opsi kacamata berbingkai gelap, kerah kemeja + dasi merah + rompi biru tua & tali suspender, meja belajar kayu ek + buku catatan kuning & merah, jendela kelas bercahaya keemasan, serta bola lampion bokeh warna-warni di ruang kelas.\n`;
+  finalPrompt += `  * Bentuk karakter 3D proporsional PixarArt (TIDAK boleh hanya tabung/silinder polos tanpa wajah!): buat kepala bulat lembut, tekstur mata besar berkilau (\`MeshPhysicalMaterial\` \`clearcoat: 1.0\` + \`CanvasTexture\` iris + dua titik catchlight putih), alis melengkung, pipi merona, mulut dengan animasi lip-sync, rambut berlapis (Kiki: cepol kembar pita merah muda; Raka: topi petualang), lengan/tangan, kaki/sepatu, serta properti & pepohonan/lingkungan kontekstual topik.\n`;
   finalPrompt += `  * Gunakan \`performance.now()\` pada loop \`requestAnimationFrame\` (JANGAN gunakan \`THREE.Clock\` karena usang di Three.js r187).\n`;
   finalPrompt += `- AUDIO DEFAULT (STUDIO AI GEMINI NEURAL FREE TIER — BUKAN SUARA ROBOT BROWSER):\n`;
   finalPrompt += `  * Tetapkan \`engine = 'studio_ai'\` sebagai SATU-SATUNYA default saat halaman dibuka.\n`;
-  finalPrompt += `  * Panggil endpoint Studio AI Free Tier \`POST ${serverEndpointPreview}\` (model default \`gemini-3.8-flash-lite-tts\`, alternatif \`gemini-3.8-flash-tts\`, voice \`Kore\`, \`styleKey: 'studio_narrator'\`, \`expressionLevel: 'natural'\`, \`language: '${ttsLang}'\`, \`responseFormat: 'binary'\`), dengan header \`Content-Type: application/json\`, \`X-Requested-With: XMLHttpRequest\`, serta \`Authorization: Bearer <TOKEN_SESI>\` bila lintas domain (\`credentials: sameOrigin ? 'include' : 'omit'\`). Pecah teks panjang (> 1800 karakter) menjadi segmen kalimat lalu gabungkan stream biner \`audio/wav\` menjadi satu audio utuh agar materi panjang tidak terkena batas 2000 karakter, lalu putar melalui \`HTMLAudioElement\` (\`audio.preservesPitch = true\`).\n`;
-  finalPrompt += `  * Sertakan panel ringkas **Bridge Koneksi Studio AI** (input URL Server default \`${cleanOrigin || 'https://domain-eduzone-anda.vercel.app'}\` dan input **Token Sesi Guru** tersimpan di \`sessionStorage\`, terbuka otomatis saat lintas domain belum memiliki token) di bagian kontrol audio agar saat dijalankan di domain pratinjau Gemini Canvas (\`gemini.google.com\`), suara Studio AI Gemini Neural tetap berjalan nyata!\n`;
+  finalPrompt += `  * Panggil endpoint Studio AI Free Tier \`POST ${serverEndpointPreview}\` (model default \`gemini-3.8-flash-lite-tts\`, alternatif \`gemini-3.8-flash-tts\`, voice \`Kore\`, \`styleKey: 'studio_narrator'\`, \`expressionLevel: 'natural'\`, \`language: '${ttsLang}'\`, \`responseFormat: 'binary'\`), dengan header \`Content-Type: application/json\`, \`X-Requested-With: XMLHttpRequest\`, serta \`Authorization: Bearer <TOKEN_SESI>\` bila lintas domain (\`credentials: sameOrigin ? 'include' : 'omit'\`). Terima stream biner \`audio/wav\` dan putar melalui \`HTMLAudioElement\` (\`audio.preservesPitch = true\`).\n`;
+  finalPrompt += `  * Sertakan panel ringkas **Bridge Koneksi Studio AI** (input URL Server default \`${cleanOrigin || 'https://domain-eduzone-anda.vercel.app'}\` dan input **Token Sesi Guru** tersimpan di \`sessionStorage\`) di bagian kontrol audio agar saat dijalankan di domain pratinjau Gemini Canvas (\`gemini.google.com\`), suara Studio AI Gemini Neural tetap berjalan nyata!\n`;
   finalPrompt += `  * **DILARANG keras menyulap \`window.speechSynthesis\` menjadi default atau fallback diam-diam saat Play!** Jika server/token belum diisi atau kuota habis, tampilkan pesan jelas + tombol **Atur Token Bridge** / **Coba Lagi**; sediakan opsi \`Suara Browser\` hanya sebagai pilihan manual eksplisit.\n`;
   finalPrompt += `- BIAYA (Rp0): Dilarang menggunakan layanan/API berbayar, dilarang mengaktifkan Cloud Billing atau auto-fallback berbayar, dan dilarang menanamkan \`GEMINI_API_KEY\` atau password guru di kode frontend.\n\n`;
 
@@ -285,18 +285,18 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
         <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
           EDUZONE 3D ANIMATED ILLUSTRATION ENGINE • PIXAR-ART PBR (0 Biaya API)
         </span>
-        <h3 class="text-sm font-bold text-white mt-1">Ruang Kelas 3D Pixar • Budi, Kiki, Raka &amp; Lobi • Sinkron Narasi</h3>
+        <h3 class="text-sm font-bold text-white mt-1">Panggung 3D Kiki, Raka &amp; Lobi • Sinkron Narasi Suara</h3>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" onclick="eduzone3DEngine.setCamera('hero')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold cursor-pointer">Sudut Kelas</button>
-        <button type="button" onclick="eduzone3DEngine.setCamera('closeup')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold cursor-pointer">Fokus Tokoh</button>
-        <button type="button" onclick="eduzone3DEngine.setCamera('wide')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold cursor-pointer">Seluruh Kelas</button>
+        <button type="button" onclick="eduzone3DEngine.setCamera('hero')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold cursor-pointer">Kamera Utama</button>
+        <button type="button" onclick="eduzone3DEngine.setCamera('closeup')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold cursor-pointer">Close-Up Kiki</button>
+        <button type="button" onclick="eduzone3DEngine.setCamera('wide')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold cursor-pointer">Sudut Panorama</button>
       </div>
     </div>
 
-    <div id="eduzone-3d-stage" class="w-full h-72 rounded-xl overflow-hidden bg-gradient-to-b from-slate-800 to-amber-900 relative">
+    <div id="eduzone-3d-stage" class="w-full h-72 rounded-xl overflow-hidden bg-gradient-to-b from-sky-200 to-emerald-100 relative">
       <div id="eduzone-3d-status" class="absolute bottom-2 left-2 z-10 px-2.5 py-1 rounded-md bg-slate-900/75 text-[11px] text-slate-100">
-        Memuat Ruang Kelas 3D PixarArt (Budi, Kiki, Raka &amp; Lobi)...
+        Memuat panggung 3D PixarArt (Kiki, Raka &amp; Lobi)...
       </div>
     </div>
   </div>
@@ -459,50 +459,31 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
       return tex;
     }
 
-    function makeWoodTexture(THREE, baseHex, grainHex) {
+    function makeGrassTexture(THREE) {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = baseHex;
+      ctx.fillStyle = '#4ade80';
       ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = grainHex;
-      ctx.globalAlpha = 0.24;
-      ctx.lineWidth = 2;
-      for (let y = 14; y < 256; y += 22) {
+      ctx.fillStyle = '#22c55e';
+      ctx.globalAlpha = 0.35;
+      for (let i = 0; i < 42; i++) {
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        for (let x = 32; x <= 256; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.05 + y) * 2.5);
-        ctx.stroke();
+        ctx.arc((i * 53) % 256, (i * 97) % 256, 10 + (i % 3) * 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fef9c3';
+      ctx.globalAlpha = 0.55;
+      for (let i = 0; i < 16; i++) {
+        ctx.beginPath();
+        ctx.arc((i * 71 + 19) % 256, (i * 41 + 11) % 256, 3.2, 0, Math.PI * 2);
+        ctx.fill();
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
-      return tex;
-    }
-
-    function makePaperTexture(THREE, bgHex) {
-      const c = document.createElement('canvas');
-      c.width = 256; c.height = 192;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = bgHex; ctx.fillRect(0, 0, 256, 192);
-      ctx.strokeStyle = 'rgba(148,163,184,0.55)'; ctx.lineWidth = 2;
-      for (let y = 26; y < 176; y += 20) {
-        ctx.beginPath(); ctx.moveTo(18, y); ctx.lineTo(238, y); ctx.stroke();
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
-
-    function makeWindowTexture(THREE) {
-      const c = document.createElement('canvas');
-      c.width = 256; c.height = 256;
-      const ctx = c.getContext('2d');
-      const g = ctx.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0, '#93c5fd'); g.addColorStop(0.55, '#dbeafe'); g.addColorStop(1, '#fef3c7');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
       return tex;
     }
 
@@ -527,12 +508,12 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
       try {
         const { THREE, OrbitControls, RoomEnvironment } = await loadThreeBundle();
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color('#1e293b');
-        scene.fog = new THREE.FogExp2('#334155', 0.02);
+        scene.background = new THREE.Color('#dbeafe');
+        scene.fog = new THREE.FogExp2('#e0f2fe', 0.015);
         const w = stage.clientWidth || 640;
         const h = stage.clientHeight || 288;
-        const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 60);
-        camera.position.set(0, 1.48, 4.05);
+        const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 60);
+        camera.position.set(0.15, 2.35, 6.1);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(w, h);
@@ -548,122 +529,103 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
           const pmrem = new THREE.PMREMGenerator(renderer);
           const env = new RoomEnvironment();
           scene.environment = pmrem.fromScene(env, 0.04).texture;
-          scene.environmentIntensity = 0.55;
+          scene.environmentIntensity = 0.52;
           env.dispose();
           pmrem.dispose();
         }
 
         const controls = OrbitControls ? new OrbitControls(camera, renderer.domElement) : null;
         if (controls) {
-          controls.target.set(0, 1.02, 0.45);
+          controls.target.set(0, 1.05, 0.2);
           controls.enablePan = false;
           controls.enableDamping = true;
-          controls.minDistance = 2.4;
+          controls.minDistance = 3.0;
           controls.maxDistance = 10.5;
           controls.maxPolarAngle = Math.PI / 2 - 0.05;
         }
 
-        scene.add(new THREE.HemisphereLight('#93c5fd', '#7c4a2d', 0.7));
+        scene.add(new THREE.HemisphereLight('#bae6fd', '#4ade80', 0.72));
         const sun = new THREE.DirectionalLight('#fffbeb', 1.45);
-        sun.position.set(4.5, 7.5, 4.5);
+        sun.position.set(5, 8, 5);
         sun.castShadow = true;
         sun.shadow.mapSize.set(1024, 1024);
         scene.add(sun);
-        const warmFill = new THREE.PointLight('#fed7aa', 2.2, 10, 1.5);
-        warmFill.position.set(0, 1.85, 2.8);
-        scene.add(warmFill);
 
-        // Lantai & dinding ruang kelas hangat
-        const floor = new THREE.Mesh(
-          new THREE.CylinderGeometry(6.8, 7.2, 0.5, 40),
-          new THREE.MeshStandardMaterial({ map: makeWoodTexture(THREE, '#8f5429', '#5e3214'), roughness: 0.65 })
+        const rim = new THREE.DirectionalLight('#bae6fd', 0.55);
+        rim.position.set(-4, 4, -5);
+        scene.add(rim);
+
+        // Pulau rumput belajar PixarArt + tepian tanah
+        const island = new THREE.Mesh(
+          new THREE.CylinderGeometry(4.6, 5.0, 0.48, 40),
+          new THREE.MeshStandardMaterial({ map: makeGrassTexture(THREE), roughness: 0.85 })
         );
-        floor.position.y = -0.25; floor.receiveShadow = true; scene.add(floor);
+        island.position.y = -0.24;
+        island.receiveShadow = true;
+        scene.add(island);
 
-        const wall = new THREE.Mesh(
-          new THREE.BoxGeometry(11.5, 4.6, 0.24),
-          new THREE.MeshStandardMaterial({ color: '#2c3849', roughness: 0.88 })
+        const earthRim = new THREE.Mesh(
+          new THREE.CylinderGeometry(5.0, 4.4, 0.55, 36),
+          new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.9 })
         );
-        wall.position.set(0, 2.25, -3.55); scene.add(wall);
+        earthRim.position.y = -0.74;
+        scene.add(earthRim);
 
-        const winMat = new THREE.MeshBasicMaterial({ map: makeWindowTexture(THREE) });
-        const mullMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5 });
-        [-2.35, 0, 2.35].forEach((wx) => {
-          const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 2.4), winMat);
-          pane.position.set(wx, 2.35, -3.4); scene.add(pane);
-          const mv = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.45, 0.06), mullMat);
-          mv.position.set(wx, 2.35, -3.37); scene.add(mv);
-        });
+        function buildTree(x, z, sc) {
+          const t = new THREE.Group();
+          const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.12 * sc, 0.19 * sc, 1.05 * sc, 12),
+            new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.88 })
+          );
+          trunk.position.y = 0.52 * sc; trunk.castShadow = true; t.add(trunk);
+          const leafMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.7 });
+          [[0, 1.35, 0, 0.62], [-0.36, 1.12, 0.14, 0.44], [0.35, 1.15, -0.12, 0.45], [0.04, 1.65, 0.08, 0.42]].forEach(([px, py, pz, r]) => {
+            const p = new THREE.Mesh(new THREE.SphereGeometry(r * sc, 16, 14), leafMat);
+            p.position.set(px * sc, py * sc, pz * sc); p.castShadow = true; t.add(p);
+          });
+          t.position.set(x, 0, z);
+          scene.add(t);
+          return t;
+        }
+        const treeL = buildTree(-3.0, -1.35, 1.15);
+        const treeR = buildTree(3.1, -1.45, 1.0);
 
-        const beamMat = new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-        [[-0.8, -0.22], [0.2, -0.14], [1.2, -0.2]].forEach(([bx, rz]) => {
-          const beam = new THREE.Mesh(new THREE.ConeGeometry(1.1, 5.0, 14, 1, true), beamMat);
-          beam.position.set(bx, 2.05, -0.95); beam.rotation.z = rz; beam.rotation.x = 0.35;
-          scene.add(beam);
-        });
-
-        // Meja kayu depan + kertas kuning, lembar putih & buku merah
-        const deskMat = new THREE.MeshStandardMaterial({ map: makeWoodTexture(THREE, '#cf8a49', '#945624'), roughness: 0.58 });
-        const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#5a3114', roughness: 0.75 });
-        const desk = new THREE.Group();
-        desk.position.set(0, 0, 1.48);
-        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.09, 0.82), deskMat);
-        deskTop.position.y = 0.5; deskTop.castShadow = true; deskTop.receiveShadow = true; desk.add(deskTop);
-        const deskMod = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.44, 0.08), darkWoodMat);
-        deskMod.position.set(0, 0.22, -0.24); desk.add(deskMod);
-        const yPad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.014, 0.5), new THREE.MeshStandardMaterial({ map: makePaperTexture(THREE, '#fef08a'), roughness: 0.75 }));
-        yPad.position.set(-0.08, 0.553, 0.02); desk.add(yPad);
-        const wPad = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.014, 0.52), new THREE.MeshStandardMaterial({ map: makePaperTexture(THREE, '#ffffff'), roughness: 0.75 }));
-        wPad.position.set(-1.32, 0.553, 0.04); desk.add(wPad);
-        const rBook = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.028, 0.46), new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.48 }));
-        rBook.position.set(1.0, 0.56, 0.03); rBook.rotation.y = -0.14; desk.add(rBook);
-        scene.add(desk);
-
-        // Lampion bokeh warna-warni di bagian atas kelas
-        const lanternCols = ['#f97316', '#facc15', '#34d399', '#fb7185', '#38bdf8', '#fde047'];
-        const lanterns = lanternCols.map((col, idx) => {
-          const lg = new THREE.Group();
-          lg.position.set(-2.9 + idx * 1.15, 2.45 + (idx % 3) * 0.35, -1.95 - (idx % 2) * 0.45);
-          lg.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.1 })));
-          lg.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })));
-          scene.add(lg);
-          return { lg, baseY: lg.position.y, phase: idx };
-        });
+        const sunOrb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 18, 16),
+          new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#facc15', emissiveIntensity: 0.85 })
+        );
+        sunOrb.position.set(2.9, 3.5, -2.5);
+        scene.add(sunOrb);
 
         function buildPixarCharacter(cfg) {
           const g = new THREE.Group();
-          const skinMat = new THREE.MeshPhysicalMaterial({ color: cfg.skin, roughness: 0.54, clearcoat: 0.08, sheen: 0.25 });
+          const skinMat = new THREE.MeshPhysicalMaterial({ color: cfg.skin, roughness: 0.52, clearcoat: 0.08, sheen: 0.25 });
           const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.62 });
           const shirtMat = new THREE.MeshPhysicalMaterial({ color: cfg.shirt, roughness: 0.72, sheen: 0.4 });
           const pantsMat = new THREE.MeshStandardMaterial({ color: cfg.pants, roughness: 0.75 });
+          const shoeMat = new THREE.MeshStandardMaterial({ color: cfg.shoe, roughness: 0.42 });
           const accentMat = new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.45 });
-          const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45 });
           const eyeMat = new THREE.MeshPhysicalMaterial({ map: makeEyeTexture(THREE, cfg.iris), roughness: 0.08, clearcoat: 1.0 });
 
-          [-1, 1].forEach((side) => {
+          // Kaki + sepatu sneakers
+          const legs = [-1, 1].map((side) => {
+            const lg = new THREE.Group();
+            lg.position.set(side * 0.14, 0.42, 0);
             const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.22, 8, 12), pantsMat);
-            leg.position.set(side * 0.14, 0.32, 0); g.add(leg);
+            leg.position.y = -0.1; leg.castShadow = true; lg.add(leg);
+            const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.12, 8, 12), shoeMat);
+            shoe.rotation.x = Math.PI / 2; shoe.position.set(0, -0.34, 0.05); shoe.castShadow = true; lg.add(shoe);
+            g.add(lg);
+            return lg;
           });
 
+          // Badan + kerah
           const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.34, 12, 18), shirtMat);
           torso.position.y = 0.72; torso.scale.set(1.06, 1.0, 0.88); torso.castShadow = true; g.add(torso);
-          const collar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 10, 20), cfg.vest ? whiteMat : accentMat);
+          const collar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.042, 10, 20), accentMat);
           collar.rotation.x = Math.PI / 2; collar.position.y = 0.96; g.add(collar);
 
-          if (cfg.vest) {
-            const tieMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 });
-            const tie = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.24, 4), tieMat);
-            tie.position.set(0, 0.78, 0.215); tie.rotation.z = Math.PI; tie.rotation.y = Math.PI / 4; tie.scale.set(1, 1, 0.35); g.add(tie);
-            const vestMat = new THREE.MeshPhysicalMaterial({ color: '#1e3a5f', roughness: 0.68, sheen: 0.35 });
-            const suspMat = new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.6 });
-            [-1, 1].forEach((side) => {
-              const vp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.41), vestMat);
-              vp.position.set(side * 0.125, 0.69, 0.01); g.add(vp);
-              const sp = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.44, 0.445), suspMat);
-              sp.position.set(side * 0.165, 0.75, 0); g.add(sp);
-            });
-          }
-
+          // Lengan & tangan
           const arms = [-1, 1].map((side) => {
             const ag = new THREE.Group();
             ag.position.set(side * 0.29, 0.88, 0);
@@ -671,15 +633,12 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
             sleeve.position.y = -0.14; sleeve.castShadow = true; ag.add(sleeve);
             const hand = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 14), skinMat);
             hand.position.y = -0.32; hand.castShadow = true; ag.add(hand);
-            if (cfg.deskClasp) {
-              ag.rotation.x = -1.18; ag.rotation.z = side * -0.52;
-            } else {
-              ag.rotation.z = side === 1 ? (cfg.wave ? 2.25 : 0.22) : -0.22;
-            }
+            ag.rotation.z = side === 1 ? (cfg.wave ? 2.25 : 0.22) : -0.22;
             g.add(ag);
             return ag;
           });
 
+          // Kepala Pixar + Mata Catchlight + Alis + Pipi + Mulut Lip-sync
           const headGroup = new THREE.Group();
           headGroup.position.set(0, 1.25, 0);
           const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 28, 24), skinMat);
@@ -687,112 +646,138 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
 
           [-1, 1].forEach((side) => {
             const eye = new THREE.Mesh(new THREE.SphereGeometry(0.092, 20, 18), eyeMat);
-            eye.position.set(side * 0.115, 0.03, 0.262); eye.rotation.y = -Math.PI / 2; headGroup.add(eye);
+            eye.position.set(side * 0.115, 0.03, 0.262);
+            eye.rotation.y = -Math.PI / 2;
+            headGroup.add(eye);
+
             const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.065, 6, 10), hairMat);
-            brow.rotation.z = Math.PI / 2 + (side * -0.12); brow.position.set(side * 0.115, 0.145, 0.275); headGroup.add(brow);
-            const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.72, transparent: true, opacity: 0.55 }));
-            cheek.position.set(side * 0.185, -0.065, 0.242); cheek.scale.set(1.2, 0.7, 0.4); headGroup.add(cheek);
+            brow.rotation.z = Math.PI / 2 + (side * -0.12);
+            brow.position.set(side * 0.115, 0.145, 0.275);
+            headGroup.add(brow);
+
+            const cheek = new THREE.Mesh(
+              new THREE.SphereGeometry(0.052, 12, 12),
+              new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.72, transparent: true, opacity: 0.55 })
+            );
+            cheek.position.set(side * 0.185, -0.065, 0.242);
+            cheek.scale.set(1.2, 0.7, 0.4);
+            headGroup.add(cheek);
           });
 
-          if (cfg.glasses) {
-            const frameMat = new THREE.MeshStandardMaterial({ color: '#1e1b18', roughness: 0.3 });
-            [-1, 1].forEach((side) => {
-              const rim = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.016, 10, 24), frameMat);
-              rim.position.set(side * 0.125, 0.032, 0.338); headGroup.add(rim);
-            });
-            const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.02, 0.02), frameMat);
-            bridge.position.set(0, 0.048, 0.34); headGroup.add(bridge);
-          }
-
           const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 14, 14), skinMat);
-          nose.position.set(0, -0.025, 0.315); headGroup.add(nose);
+          nose.position.set(0, -0.025, 0.315);
+          headGroup.add(nose);
 
           const mouth = new THREE.Group();
-          mouth.position.set(0, -0.102, 0.285);
-          const cavity = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 12), new THREE.MeshStandardMaterial({ color: '#6b1220', roughness: 0.5 }));
-          cavity.scale.set(1.35, 0.5, 0.42); mouth.add(cavity);
-          const teeth = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 8, 16, Math.PI * 0.72), whiteMat);
-          teeth.rotation.z = Math.PI * 1.14; teeth.position.set(0, 0.03, 0.018); mouth.add(teeth);
-          const smile = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.013, 8, 18, Math.PI * 0.88), new THREE.MeshStandardMaterial({ color: '#b91c3c', roughness: 0.42 }));
-          smile.rotation.z = Math.PI * 1.06; smile.position.z = 0.016; mouth.add(smile);
+          mouth.position.set(0, -0.098, 0.285);
+          const cavity = new THREE.Mesh(
+            new THREE.SphereGeometry(0.05, 14, 12),
+            new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.55 })
+          );
+          cavity.scale.set(1.25, 0.32, 0.45);
+          mouth.add(cavity);
+          const smile = new THREE.Mesh(
+            new THREE.TorusGeometry(0.064, 0.013, 8, 18, Math.PI * 0.85),
+            new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.42 })
+          );
+          smile.rotation.z = Math.PI * 1.075; smile.position.z = 0.012;
+          mouth.add(smile);
           headGroup.add(mouth);
 
-          const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.335, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-          hairCrown.position.set(0, 0.045, -0.055); hairCrown.rotation.x = -0.45; headGroup.add(hairCrown);
+          const hairCrown = new THREE.Mesh(
+            new THREE.SphereGeometry(0.335, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.56),
+            hairMat
+          );
+          hairCrown.position.set(0, 0.045, -0.055);
+          hairCrown.rotation.x = -0.45;
+          hairCrown.castShadow = true;
+          headGroup.add(hairCrown);
 
-          if (cfg.pompadour) {
-            [[0, 0.35, 0.04, 0.18], [-0.14, 0.33, 0.08, 0.15], [0.14, 0.34, 0.07, 0.155], [0, 0.41, 0, 0.14]].forEach(([hx, hy, hz, hr]) => {
-              const lock = new THREE.Mesh(new THREE.SphereGeometry(hr, 14, 12), hairMat);
-              lock.position.set(hx, hy, hz); lock.scale.set(1.25, 0.9, 1.0); headGroup.add(lock);
-            });
-          } else if (cfg.buns) {
+          if (cfg.buns) {
             [-1, 1].forEach((side) => {
               const bun = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), hairMat);
-              bun.position.set(side * 0.28, 0.24, -0.08); headGroup.add(bun);
+              bun.position.set(side * 0.28, 0.24, -0.08); bun.castShadow = true;
+              const band = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.026, 10, 18), accentMat);
+              band.position.set(side * 0.24, 0.2, -0.05); band.rotation.y = side * 0.7;
+              headGroup.add(bun, band);
             });
           } else {
-            const capDome = new THREE.Mesh(new THREE.SphereGeometry(0.345, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.45), accentMat);
-            capDome.position.set(0, 0.06, -0.01); capDome.rotation.x = -0.15; headGroup.add(capDome);
+            const capDome = new THREE.Mesh(
+              new THREE.SphereGeometry(0.345, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.45),
+              accentMat
+            );
+            capDome.position.set(0, 0.06, -0.01); capDome.rotation.x = -0.15;
+            const visor = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.29, 0.31, 0.03, 18, 1, false, -0.9, 1.8),
+              accentMat
+            );
+            visor.position.set(0, 0.17, 0.16); visor.rotation.x = 0.15;
+            headGroup.add(capDome, visor);
           }
           g.add(headGroup);
           return { group: g, headGroup, mouth, rightArm: arms[1], legs };
         }
 
-        const budi = buildPixarCharacter({
-          skin: '#f5c29b', hair: '#5c341f', shirt: '#f8fafc', pants: '#1e293b', accent: '#dc2626', iris: '#2f1e14', pompadour: true, glasses: true, vest: true, deskClasp: true,
-        });
-        budi.group.position.set(0, 0, 0.95);
-        scene.add(budi.group);
-
         const kiki = buildPixarCharacter({
-          skin: '#f6c59f', hair: '#2d1e1b', shirt: '#facc15', pants: '#0284c7', accent: '#fb7185', iris: '#2e2459', buns: true, wave: false,
+          skin: '#f6c59f', hair: '#2d1e1b', shirt: '#facc15', pants: '#0284c7', shoe: '#ef4444', accent: '#fb7185', iris: '#2e2459', buns: true, wave: false,
         });
-        kiki.group.position.set(-1.55, 0, -0.55); kiki.group.rotation.y = 0.28; kiki.group.scale.setScalar(0.88);
+        kiki.group.position.set(-1.15, 0, 0.55);
+        kiki.group.rotation.y = 0.35;
         scene.add(kiki.group);
 
         const raka = buildPixarCharacter({
-          skin: '#eab38f', hair: '#3e2723', shirt: '#4f46e5', pants: '#d97706', accent: '#10b981', iris: '#3f2a1d', buns: false, wave: true,
+          skin: '#eab38f', hair: '#3e2723', shirt: '#4f46e5', pants: '#d97706', shoe: '#2563eb', accent: '#10b981', iris: '#3f2a1d', buns: false, wave: true,
         });
-        raka.group.position.set(1.55, 0, -0.55); raka.group.rotation.y = -0.28; raka.group.scale.setScalar(0.88);
+        raka.group.position.set(1.15, 0, 0.55);
+        raka.group.rotation.y = -0.35;
         scene.add(raka.group);
 
-        // Sahabat kelinci Lobi di sudut meja kelas
+        // Sahabat kelinci Lobi
         const lobi = new THREE.Group();
         const furMat = new THREE.MeshPhysicalMaterial({ color: '#fff7ed', roughness: 0.6, sheen: 0.45 });
-        const lBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.18, 10, 14), furMat);
-        lBody.position.y = 0.24; lobi.add(lBody);
-        const lHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 16), furMat);
-        lHead.position.set(0, 0.52, 0.02); lobi.add(lHead);
+        const vestMat = new THREE.MeshStandardMaterial({ color: '#fb923c', roughness: 0.55 });
+        const lBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.22, 10, 16), furMat);
+        lBody.position.y = 0.34; lBody.castShadow = true; lobi.add(lBody);
+        const lVest = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.2, 0.18, 16), vestMat);
+        lVest.position.y = 0.33; lobi.add(lVest);
+        const lHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 18), furMat);
+        lHead.position.set(0, 0.68, 0.03); lHead.castShadow = true; lobi.add(lHead);
+        const lEyeMat = new THREE.MeshPhysicalMaterial({ map: makeEyeTexture(THREE, '#1e1b4b'), roughness: 0.08, clearcoat: 1.0 });
         [-1, 1].forEach((side) => {
-          const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.24, 8, 10), furMat);
-          ear.position.set(side * 0.08, 0.78, 0); ear.rotation.z = side * -0.18; lobi.add(ear);
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), new THREE.MeshPhysicalMaterial({ map: makeEyeTexture(THREE, '#1e1b4b'), roughness: 0.08, clearcoat: 1.0 }));
-          eye.position.set(side * 0.072, 0.54, 0.17); eye.rotation.y = -Math.PI / 2; lobi.add(eye);
+          const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.3, 8, 12), furMat);
+          ear.position.set(side * 0.1, 0.98, 0); ear.rotation.z = side * -0.18; ear.castShadow = true; lobi.add(ear);
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 14), lEyeMat);
+          eye.position.set(side * 0.088, 0.71, 0.21); eye.rotation.y = -Math.PI / 2; lobi.add(eye);
         });
-        lobi.position.set(-1.62, 0.55, 1.48); lobi.scale.setScalar(0.75);
+        const lNose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), new THREE.MeshStandardMaterial({ color: '#fb7185' }));
+        lNose.position.set(0, 0.66, 0.25); lobi.add(lNose);
+        lobi.position.set(0, 0, 1.05);
         scene.add(lobi);
 
-        if (statusEl) statusEl.textContent = '3D PixarArt Kelas Aktif • Budi, Kiki, Raka & Lobi (Three.js PBR Lokal)';
+        if (statusEl) statusEl.textContent = '3D PixarArt Aktif • Kiki, Raka & Lobi (Three.js PBR Lokal)';
 
         const startMs = performance.now();
         function animate() {
           requestAnimationFrame(animate);
           const t = (performance.now() - startMs) / 1000;
-          budi.headGroup.rotation.y = Math.sin(t * 0.9) * (speaking ? 0.11 : 0.05);
-          kiki.headGroup.rotation.y = Math.cos(t * 0.8) * 0.07;
-          raka.headGroup.rotation.y = Math.sin(t * 0.85) * 0.07;
-          lanterns.forEach((it) => { it.lg.position.y = it.baseY + Math.sin(t + it.phase) * 0.05; });
-          const talkPulse = speaking ? 1.0 + Math.abs(Math.sin(t * 13)) * 0.95 : 1.0;
-          budi.mouth.scale.set(1, talkPulse, 1);
+          kiki.group.position.y = Math.abs(Math.sin(t * 2.1)) * 0.03;
+          raka.group.position.y = Math.abs(Math.cos(t * 1.9)) * 0.03;
+          lobi.position.y = Math.abs(Math.sin(t * 2.7)) * 0.04;
+          kiki.headGroup.rotation.y = Math.sin(t * 1.1) * (speaking ? 0.14 : 0.06);
+          raka.headGroup.rotation.y = Math.cos(t * 0.9) * 0.06;
+          treeL.rotation.z = Math.sin(t * 1.0) * 0.02;
+          treeR.rotation.z = Math.cos(t * 0.9) * 0.02;
+          const talkPulse = speaking ? 1.0 + Math.abs(Math.sin(t * 13)) * 1.1 : 1.0;
+          kiki.mouth.scale.set(1, talkPulse, 1);
 
-          let targetPos = new THREE.Vector3(0, 1.48, 4.05);
-          let lookAtTarget = new THREE.Vector3(0, 1.02, 0.45);
+          let targetPos = new THREE.Vector3(0.15, 2.35, 6.1);
+          let lookAtTarget = new THREE.Vector3(0, 1.05, 0.35);
           if (cameraMode === 'closeup') {
-            targetPos = new THREE.Vector3(0.35, 1.38, 2.85);
-            lookAtTarget = new THREE.Vector3(0, 1.08, 0.92);
+            targetPos = new THREE.Vector3(-1.0, 1.55, 2.8);
+            lookAtTarget = new THREE.Vector3(-1.05, 1.15, 0.45);
           } else if (cameraMode === 'wide') {
-            targetPos = new THREE.Vector3(-3.2, 2.75, 4.8);
-            lookAtTarget = new THREE.Vector3(0, 0.95, -0.2);
+            targetPos = new THREE.Vector3(2.4, 3.2, 7.2);
+            lookAtTarget = new THREE.Vector3(0, 0.95, 0.2);
           }
           if (controls && cameraMode === 'hero') {
             controls.update();
@@ -805,7 +790,7 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
         animate();
       } catch {
         if (statusEl) {
-          statusEl.textContent = 'WebGL 3D tidak tersedia pada perangkat/pratinjau ini. Aktifkan akselerasi hardware browser untuk menampilkan Ruang Kelas 3D PixarArt.';
+          statusEl.textContent = 'WebGL 3D tidak tersedia pada perangkat/pratinjau ini. Aktifkan akselerasi hardware browser untuk menampilkan panggung 3D PixarArt.';
         }
       }
     }
@@ -1018,38 +1003,6 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
       window.speechSynthesis.speak(utterance);
     }
 
-    function splitTtsChunks(rawText, maxChars = 1800) {
-      const clean = (rawText || '').replace(/\\s+/g, ' ').trim();
-      if (!clean) return [];
-      if (clean.length <= maxChars) return [clean];
-      const parts = clean.match(/[^.!?]+(?:[.!?]+|$)/g) || [clean];
-      const out = [];
-      let cur = '';
-      for (const s of parts) {
-        const piece = s.trim();
-        if (!piece) continue;
-        if (!cur) cur = piece.slice(0, maxChars);
-        else if (cur.length + 1 + piece.length <= maxChars) cur += ' ' + piece;
-        else { out.push(cur); cur = piece.slice(0, maxChars); }
-      }
-      if (cur) out.push(cur);
-      return out;
-    }
-
-    function mergeWavUint8Arrays(chunks) {
-      if (chunks.length <= 1) return chunks[0] || new Uint8Array(0);
-      const pcms = chunks.map((b) => (b.length > 44 ? b.subarray(44) : b));
-      const totalPcm = pcms.reduce((s, p) => s + p.byteLength, 0);
-      const out = new Uint8Array(44 + totalPcm);
-      out.set(chunks[0].subarray(0, 44), 0);
-      const dv = new DataView(out.buffer);
-      dv.setUint32(4, 36 + totalPcm, true);
-      dv.setUint32(40, totalPcm, true);
-      let pos = 44;
-      for (const p of pcms) { out.set(p, pos); pos += p.byteLength; }
-      return out;
-    }
-
     async function fetchStudioAudio(fullText, signal) {
       const cacheKey = model + '::' + voiceName + '::' + expressionLevel + '::' + fullText;
       if (audioCache.has(cacheKey)) {
@@ -1058,15 +1011,6 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
       const apiBase = getBridgeApiBase();
       const token = getBridgeToken();
       const isCrossOrigin = Boolean(apiBase && apiBase !== window.location.origin);
-      if (isCrossOrigin && !token) {
-        const panel = document.getElementById('tts-bridge-panel');
-        if (panel) panel.open = true;
-      }
-      if (apiBase && (apiBase.includes('ais-dev-') || apiBase.includes('localhost'))) {
-        if (window.location.origin !== apiBase) {
-          throw new Error('URL Server masih alamat privat (' + apiBase + '). Ganti dengan URL publik Vercel di panel Bridge Koneksi Studio AI.');
-        }
-      }
       const headers = {
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
@@ -1074,51 +1018,62 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
       if (token) {
         headers['Authorization'] = 'Bearer ' + token;
       }
-      const chunks = splitTtsChunks(fullText, 1800);
-      const wavBuffers = [];
-      for (let i = 0; i < chunks.length; i++) {
-        if (chunks.length > 1) {
-          updateStatus('Menghubungi Studio AI Gemini Neural (' + model + ') bagian ' + (i + 1) + '/' + chunks.length + '...');
-        }
-        const bodyPayload = JSON.stringify({
-          text: chunks[i],
-          voiceName,
-          model,
-          styleKey: 'studio_narrator',
-          expressionLevel,
-          language: 'id-ID',
-          responseFormat: 'binary',
-        });
-        const fetchOptions = isCrossOrigin
-          ? { method: 'POST', credentials: 'omit', headers, signal, body: bodyPayload }
-          : { method: 'POST', credentials: 'include', headers, signal, body: bodyPayload };
-
-        const res = await fetch(apiBase + '/api/tts', fetchOptions);
-        if (!res.ok) {
-          const errJson = await res.json().catch(() => ({}));
-          if (res.status === 401) {
-            const panel = document.getElementById('tts-bridge-panel');
-            if (panel) panel.open = true;
-            throw new Error('Autentikasi Bridge diperlukan (401). Tempel Token Sesi Guru pada panel Bridge Koneksi Studio AI lalu klik Simpan.');
+      const fetchOptions = isCrossOrigin
+        ? {
+            method: 'POST',
+            credentials: 'omit',
+            headers,
+            signal,
+            body: JSON.stringify({
+              text: fullText,
+              voiceName,
+              model,
+              styleKey: 'studio_narrator',
+              expressionLevel,
+              language: 'id-ID',
+              responseFormat: 'binary',
+            }),
           }
-          throw new Error(errJson.error || 'Sesi/Kuota Free Tier tidak tersedia (HTTP ' + res.status + ').');
+        : {
+            method: 'POST',
+            credentials: 'include',
+            headers,
+            signal,
+            body: JSON.stringify({
+              text: fullText,
+              voiceName,
+              model,
+              styleKey: 'studio_narrator',
+              expressionLevel,
+              language: 'id-ID',
+              responseFormat: 'binary',
+            }),
+          };
+
+      const res = await fetch(apiBase + '/api/tts', fetchOptions);
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          const panel = document.getElementById('tts-bridge-panel');
+          if (panel) panel.open = true;
+          throw new Error('Autentikasi Bridge diperlukan (401). Tempel Token Sesi Guru pada panel Bridge Koneksi Studio AI lalu klik Simpan.');
         }
-        const contentType = res.headers.get('content-type') || '';
-        if (contentType.startsWith('audio/')) {
-          wavBuffers.push(new Uint8Array(await res.arrayBuffer()));
-        } else {
-          const data = await res.json();
-          if (!data.audioBase64) throw new Error(data.error || 'Gagal menghasilkan audio Gemini Neural.');
-          const bin = atob(data.audioBase64);
-          const arr = new Uint8Array(bin.length);
-          for (let b = 0; b < bin.length; b++) arr[b] = bin.charCodeAt(b);
-          wavBuffers.push(arr);
-        }
+        throw new Error(errJson.error || 'Sesi/Kuota Free Tier tidak tersedia (HTTP ' + res.status + ').');
       }
-      const combined = mergeWavUint8Arrays(wavBuffers);
-      const objectUrl = URL.createObjectURL(new Blob([combined], { type: 'audio/wav' }));
-      audioCache.set(cacheKey, objectUrl);
-      return objectUrl;
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.startsWith('audio/')) {
+        const blob = await res.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        audioCache.set(cacheKey, objectUrl);
+        return objectUrl;
+      }
+      const data = await res.json();
+      if (!data.audioBase64) {
+        throw new Error(data.error || 'Gagal menghasilkan audio Gemini Neural.');
+      }
+      const audioSrc = 'data:' + (data.mimeType || 'audio/wav') + ';base64,' + data.audioBase64;
+      audioCache.set(cacheKey, audioSrc);
+      return audioSrc;
     }
 
     async function speakAllSentencesStudio(startIdx = 0) {
@@ -1217,10 +1172,6 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
 
     initSentences();
     hydrateBridgeInputs();
-    if (getBridgeApiBase() && getBridgeApiBase() !== window.location.origin && !getBridgeToken()) {
-      const panel = document.getElementById('tts-bridge-panel');
-      if (panel) panel.open = true;
-    }
 
     return {
       saveBridgeConfig: function () {

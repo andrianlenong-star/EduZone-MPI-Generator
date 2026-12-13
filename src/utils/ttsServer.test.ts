@@ -135,7 +135,7 @@ test('G1-G4: New narration calls Gemini once, identical public narration uses ca
 
     const monitor = await getTtsMonitorSnapshot(currentNow, { quotaStorePath: storePath });
     assert.equal(monitor.geminiApiCalls, 3);
-    assert.equal(monitor.remainingDailyRequests, 22);
+    assert.equal(monitor.remainingDailyRequests, 5);
     assert.equal(monitor.serverCacheHits, 1);
     assert.equal(monitor.googleQuotaState, 'available');
   } finally {
@@ -249,16 +249,11 @@ test('G7: Global persistent 8/day guard enforces limit across restarts, ignores 
     let snap = await getTtsMonitorSnapshot(nowMs, { quotaStorePath: storePath });
     assert.equal(snap.geminiApiCalls, 0);
 
-    // Kirim 8 permintaan berbeda dengan batas eksplisit 8/hari -> tepat 8 berhasil
+    // Kirim 8 permintaan berbeda -> tepat 8 berhasil
     for (let i = 1; i <= 8; i++) {
       const r = await synthesizeSpeech(
         { text: `Kalimat unik nomor ${i}.`, isPublicContent: true },
-        {
-          client: mock.client,
-          now: () => nowMs + i * 100,
-          quotaStorePath: storePath,
-          dailyRequestLimit: 8,
-        },
+        { client: mock.client, now: () => nowMs + i * 100, quotaStorePath: storePath },
       );
       assert.equal(r.status, 200);
     }
@@ -267,12 +262,7 @@ test('G7: Global persistent 8/day guard enforces limit across restarts, ignores 
     // Permintaan ke-9 (termasuk Force Refresh) HARUS diblokir oleh batas 8/hari
     const res9 = await synthesizeSpeech(
       { text: 'Kalimat unik nomor 9.' },
-      {
-        client: mock.client,
-        now: () => nowMs + 1000,
-        quotaStorePath: storePath,
-        dailyRequestLimit: 8,
-      },
+      { client: mock.client, now: () => nowMs + 1000, quotaStorePath: storePath },
     );
     assert.equal(res9.status, 429);
     assert.equal(res9.payload.errorCode, 'APP_DAILY_LIMIT_REACHED');
@@ -280,12 +270,7 @@ test('G7: Global persistent 8/day guard enforces limit across restarts, ignores 
 
     const resForce = await synthesizeSpeech(
       { text: 'Kalimat unik nomor 1.', isPublicContent: true, forceRefresh: true },
-      {
-        client: mock.client,
-        now: () => nowMs + 1100,
-        quotaStorePath: storePath,
-        dailyRequestLimit: 8,
-      },
+      { client: mock.client, now: () => nowMs + 1100, quotaStorePath: storePath },
     );
     assert.equal(resForce.status, 429);
     assert.equal(resForce.payload.errorCode, 'APP_DAILY_LIMIT_REACHED');
@@ -294,12 +279,7 @@ test('G7: Global persistent 8/day guard enforces limit across restarts, ignores 
     // Cache hit untuk kalimat ke-1 tetap berhasil meski kuota 8/8 penuh!
     const resCacheHit = await synthesizeSpeech(
       { text: 'Kalimat unik nomor 1.', isPublicContent: true },
-      {
-        client: mock.client,
-        now: () => nowMs + 1200,
-        quotaStorePath: storePath,
-        dailyRequestLimit: 8,
-      },
+      { client: mock.client, now: () => nowMs + 1200, quotaStorePath: storePath },
     );
     assert.equal(resCacheHit.status, 200);
     assert.equal(resCacheHit.payload.cached, true);
@@ -419,7 +399,7 @@ test('Masked GEMINI_API_KEY (bullet char 8226) and ByteString TypeError are reje
 
     const monitor = await getTtsMonitorSnapshot(Date.now(), { quotaStorePath: storePath });
     assert.equal(monitor.geminiApiCalls, 0);
-    assert.equal(monitor.remainingDailyRequests, 25);
+    assert.equal(monitor.remainingDailyRequests, 8);
   } finally {
     if (prevKey === undefined) {
       delete process.env.GEMINI_API_KEY;

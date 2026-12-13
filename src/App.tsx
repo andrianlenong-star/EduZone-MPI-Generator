@@ -86,10 +86,6 @@ export default function App() {
   const [extra, setExtra] = useState(initialForm.extra || '');
 
   const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-  const isPrivatePreviewOrigin =
-    appOrigin.includes('ais-dev-') ||
-    appOrigin.includes('localhost') ||
-    appOrigin.includes('127.0.0.1');
   const [promptOutput, setPromptOutput] = useState(() =>
     generatePromptText(initialForm, appOrigin),
   );
@@ -773,14 +769,6 @@ export default function App() {
                   <b>Direct MPI Build Mode • 100% Free Tier &amp; 3D Only:</b> Prompt ini memerintahkan Gemini Canvas langsung membangun aplikasi MPI penuh (pembuka, tujuan, apersepsi, materi 3D <strong>EduZone 3D Animated Engine</strong>, narasi <strong>Gemini Neural TTS Free Tier</strong>, simulasi Three.js bila relevan, LKPD digital, kuis &amp; pembahasan, refleksi) tanpa proposal atau API berbayar.
                 </p>
               </div>
-              {isPrivatePreviewOrigin && (
-                <div className="mt-3 bg-amber-50 border border-amber-300 p-3 rounded-lg flex gap-2.5 text-xs text-amber-950">
-                  <i className="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-amber-600" aria-hidden="true"></i>
-                  <p>
-                    <strong>Info Jembatan Studio AI Canvas:</strong> Anda sedang membuka aplikasi dari alamat privat (<code className="bg-amber-100 px-1 rounded">{appOrigin}</code>). Agar Gemini Canvas (<code>gemini.google.com</code>) dapat memanggil suara <strong>Studio AI Gemini Neural TTS</strong> tanpa terblokir login preview, buka EduZone dari URL publik <strong>Vercel</strong> Anda, klik <strong>Salin Token Bridge Canvas</strong> di atas, lalu tempel token tersebut pada panel <strong>Bridge Server Studio AI</strong> di aplikasi hasil Canvas.
-                  </p>
-                </div>
-              )}
             </div>
           )}
 

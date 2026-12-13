@@ -29,7 +29,7 @@ import {
 
 export const TTS_MODEL = TTS_DEFAULT_MODEL;
 export const SERVER_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 jam
-export const DEFAULT_DAILY_REQUEST_LIMIT = 25;
+export const DEFAULT_DAILY_REQUEST_LIMIT = 8;
 const MAX_SERVER_AUDIO_CACHE = 50;
 
 // Estimasi biaya per 1 juta token untuk pemantauan anggaran (USD)
