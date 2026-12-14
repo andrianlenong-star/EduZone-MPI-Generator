@@ -122,17 +122,25 @@ export function buildMpiStandaloneHtml(
   const safeTitle = escapeHtml(lesson.title);
   const cleanOrigin = sanitizeBaseOrigin(apiBaseUrl);
 
+  const conceptCardStyles = [
+    { bg: 'linear-gradient(135deg,#e0f2fe,#f0f9ff)', border: '#7dd3fc', badgeBg: '#0369a1', badgeText: '#ffffff', titleColor: '#0c4a6e' },
+    { bg: 'linear-gradient(135deg,#f3e8ff,#fdf2f8)', border: '#d8b4fe', badgeBg: '#6d28d9', badgeText: '#ffffff', titleColor: '#3b0764' },
+    { bg: 'linear-gradient(135deg,#ffedd5,#fffbeb)', border: '#fdba74', badgeBg: '#c2410c', badgeText: '#ffffff', titleColor: '#431407' },
+    { bg: 'linear-gradient(135deg,#fce7f3,#fff1f2)', border: '#f9a8d4', badgeBg: '#9d174d', badgeText: '#ffffff', titleColor: '#500724' },
+  ];
+
   const conceptsHtml = lesson.concepts
     .map((c, idx) => {
+      const st = conceptCardStyles[idx % conceptCardStyles.length];
       const svg = svgMarkupByConceptId[c.id] || '';
       const visualHtml = svg
         ? `<div class="svg-box">${svg}</div>`
-        : `<div style="padding:14px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#e0f2fe);border:1px solid #c7d2fe;"><p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#3730a3;">Fokus Konsep: ${escapeHtml(c.keyTerm)}</p><p style="margin:0;font-size:13px;color:#1e293b;">${escapeHtml(c.visualFocus || c.sceneHint)}</p></div>`;
-      return `<section class="card">
-        <span class="badge">Konsep ${idx + 1} • ${escapeHtml(c.keyTerm)}</span>
-        <h2 class="tts-sentence" style="cursor:pointer;">${escapeHtml(c.heading)}</h2>
+        : `<div style="padding:14px;border-radius:14px;background:rgba(255,255,255,0.85);border:2px solid ${st.border};"><p style="margin:0 0 4px;font-size:13px;font-weight:800;color:${st.titleColor};">Fokus Konsep: ${escapeHtml(c.keyTerm)}</p><p style="margin:0;font-size:15px;color:#0f172a;font-weight:600;">${escapeHtml(c.visualFocus || c.sceneHint)}</p></div>`;
+      return `<section class="card" style="background:${st.bg};border-color:${st.border};">
+        <span class="badge" style="background:${st.badgeBg};color:${st.badgeText};">Konsep ${idx + 1} • ${escapeHtml(c.keyTerm)}</span>
+        <h2 class="tts-sentence sd-display" style="cursor:pointer;color:${st.titleColor};">${escapeHtml(c.heading)}</h2>
         ${visualHtml}
-        <p class="tts-sentence" style="cursor:pointer;">${escapeHtml(c.narrationText)}</p>
+        <p class="tts-sentence sd-body" style="cursor:pointer;color:#0f172a;">${escapeHtml(c.narrationText)}</p>
       </section>`;
     })
     .join('\n');
@@ -151,45 +159,93 @@ export function buildMpiStandaloneHtml(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${safeTitle} — EduZone MPI Interaktif (Studio AI TTS)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, sans-serif; background: #eef2ff; color: #0f172a; margin: 0; padding: 20px; }
+    body {
+      font-family: 'Nunito', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+      background: linear-gradient(145deg, #fef9c3 0%, #e0f2fe 34%, #fce7f3 68%, #dcfce7 100%);
+      background-attachment: fixed;
+      color: #0f172a;
+      margin: 0;
+      padding: 20px;
+      line-height: 1.7;
+      font-size: 16px;
+    }
+    .sd-display, h1, h2 {
+      font-family: 'Fredoka', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+      letter-spacing: -0.01em;
+    }
+    .sd-body {
+      font-family: 'Nunito', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.72;
+      color: #0f172a;
+    }
+    h1 { font-size: 26px; line-height: 1.28; margin: 8px 0 10px; color: #1e1b4b; }
+    h2 { font-size: 21px; line-height: 1.32; margin: 6px 0 12px; color: #1e1b4b; }
     .wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 20px; }
-    .card { background: #fff; border-radius: 18px; padding: 20px; box-shadow: 0 6px 24px rgba(15,23,42,.08); border: 1px solid #e2e8f0; }
-    .player-card { background: #0f172a; color: #f8fafc; border-radius: 18px; padding: 18px; border: 1px solid #1e293b; box-shadow: 0 12px 30px rgba(15,23,42,.22); }
-    .badge { display: inline-block; background: #e0e7ff; color: #3730a3; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
-    .svg-box svg { width: 100%; height: auto; border-radius: 12px; display: block; border: 1px solid #e2e8f0; }
-    .tts-highlight { background: #fef08a !important; color: #1e1b4b !important; padding: 4px 8px; border-radius: 6px; box-shadow: 0 0 0 2px #fde047; transition: all .2s; }
-    .btn { background: #4f46e5; color: #fff; border: none; padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .card {
+      background: #fffdf9;
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 8px 24px rgba(15,23,42,.08);
+      border: 2px solid #fde68a;
+    }
+    .card-header {
+      background: linear-gradient(135deg, #fef9c3, #fef3c7 55%, #ffedd5);
+      border-color: #fcd34d;
+    }
+    .card-sim {
+      background: linear-gradient(135deg, #ccfbf1, #e0f2fe 60%, #f0fdf4);
+      border-color: #5eead4;
+    }
+    .card-quiz {
+      background: linear-gradient(135deg, #ffedd5, #fff1f2 60%, #fefce8);
+      border-color: #fdba74;
+    }
+    .card-summary {
+      background: linear-gradient(135deg, #dcfce7, #ecfdf5);
+      border-color: #86efac;
+    }
+    .player-card { background: #0f172a; color: #f8fafc; border-radius: 20px; padding: 18px; border: 2px solid #1e293b; box-shadow: 0 12px 30px rgba(15,23,42,.22); }
+    .badge { display: inline-block; background: #1e1b4b; color: #ffffff; font-family: 'Fredoka', 'Nunito', sans-serif; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 12px; margin-bottom: 8px; }
+    .svg-box svg { width: 100%; height: auto; border-radius: 14px; display: block; border: 2px solid #93c5fd; background: #fff; }
+    .tts-highlight { background: #fde047 !important; color: #0f172a !important; padding: 6px 10px; border-radius: 10px; box-shadow: 0 0 0 2px #ca8a04; transition: all .2s; }
+    .btn { background: #4f46e5; color: #fff; border: none; padding: 9px 14px; border-radius: 11px; font-family: 'Nunito', sans-serif; font-size: 13px; font-weight: 800; cursor: pointer; }
     .btn:hover { filter: brightness(1.08); }
     .btn-amber { background: #f59e0b; color: #0f172a; }
     .btn-emerald { background: #059669; color: #fff; }
     .btn-rose { background: #e11d48; color: #fff; }
-    .btn-dark { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .btn-dark { background: #1e293b; color: #f8fafc; border: 1px solid #334155; }
     .btn-sec { background: #e2e8f0; color: #0f172a; }
     .speed-active { background: #6366f1 !important; color: #fff !important; border-color: #818cf8 !important; }
-    .quiz-opt { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-top: 8px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: 600; }
+    .quiz-opt { display: block; width: 100%; text-align: left; padding: 11px 14px; margin-top: 8px; border-radius: 12px; border: 2px solid #fde68a; background: #fffbeb; color: #0f172a; cursor: pointer; font-family: 'Nunito', sans-serif; font-size: 15px; font-weight: 700; transition: background-color .15s, border-color .15s; }
+    .quiz-opt:hover { background: #e0f2fe; border-color: #7dd3fc; }
     .bridge-box { margin-top: 10px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px; font-size: 12px; }
     .bridge-input { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 11px; margin-top: 4px; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header class="card">
+    <header class="card card-header">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-        <span class="badge" style="margin:0;">${escapeHtml(lesson.subjectLabel)} • ${escapeHtml(lesson.phaseLabel)}</span>
-        <span class="badge" style="margin:0;background:#ecfdf5;color:#065f46;">Studio AI TTS Siap</span>
+        <span class="badge" style="margin:0;background:#431407;color:#ffffff;">${escapeHtml(lesson.subjectLabel)} • ${escapeHtml(lesson.phaseLabel)}</span>
+        <span class="badge" style="margin:0;background:#065f46;color:#ffffff;">Studio AI TTS Siap</span>
       </div>
-      <h1 class="tts-sentence" style="cursor:pointer;margin-top:6px;">${safeTitle}</h1>
-      <p class="tts-sentence" style="cursor:pointer;">${escapeHtml(lesson.apersepsi)}</p>
+      <h1 class="tts-sentence sd-display" style="cursor:pointer;margin-top:8px;color:#1e1b4b;">${safeTitle}</h1>
+      <p class="tts-sentence sd-body" style="cursor:pointer;color:#1f2937;">${escapeHtml(lesson.apersepsi)}</p>
     </header>
 
     <!-- Pemutar Narasi Audio Studio AI Gemini Neural 7 Kontrol -->
     <section class="player-card" aria-label="Pemutar Narasi Audio EduZone">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
         <div>
-          <strong style="font-size:14px;">Pemutar Narasi Studio AI — Gemini Neural TTS (Free Tier)</strong>
-          <p id="audio-status" style="font-size:12px;color:#cbd5e1;margin:2px 0 0;">${cachedAudioDataUrl ? 'Audio Studio AI Gemini Neural tertanam (100% siap offline).' : 'Default: Studio AI Gemini Neural TTS Free Tier (/api/tts). Klik Play untuk memutar.'}</p>
+          <strong class="sd-display" style="font-size:15px;">Pemutar Narasi Studio AI — Gemini Neural TTS (Free Tier)</strong>
+          <p id="audio-status" style="font-size:12.5px;color:#cbd5e1;margin:2px 0 0;">${cachedAudioDataUrl ? 'Audio Studio AI Gemini Neural tertanam (100% siap offline).' : 'Default: Studio AI Gemini Neural TTS Free Tier (/api/tts). Klik Play untuk memutar.'}</p>
         </div>
         <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
           <select id="tts-engine-select" aria-label="Pilih Mesin Suara" onchange="setMpiEngine(this.value)" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:5px 8px;font-size:11px;font-weight:700;">
@@ -241,24 +297,24 @@ export function buildMpiStandaloneHtml(
 
     ${conceptsHtml}
 
-    <section class="card">
-      <span class="badge">Simulasi Interaktif</span>
-      <h2>${escapeHtml(lesson.simulation.title)}</h2>
-      <p>${escapeHtml(lesson.simulation.instruction)}</p>
-      <label style="font-weight:700;font-size:14px;">${escapeHtml(lesson.simulation.variableLabel)}: <span id="sim-val"></span> ${escapeHtml(lesson.simulation.unit)}</label>
-      <input id="sim-range" type="range" min="0" max="100" value="${lesson.simulation.initialValue}" style="width:100%;margin:10px 0;" oninput="updateSim(this.value)" />
-      <div id="sim-out" style="padding:12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;"></div>
+    <section class="card card-sim">
+      <span class="badge" style="background:#0f766e;color:#ffffff;">Simulasi Interaktif</span>
+      <h2 class="sd-display" style="color:#134e4a;">${escapeHtml(lesson.simulation.title)}</h2>
+      <p class="sd-body" style="color:#0f172a;">${escapeHtml(lesson.simulation.instruction)}</p>
+      <label style="font-weight:800;font-size:15px;color:#134e4a;">${escapeHtml(lesson.simulation.variableLabel)}: <span id="sim-val"></span> ${escapeHtml(lesson.simulation.unit)}</label>
+      <input id="sim-range" type="range" min="0" max="100" value="${lesson.simulation.initialValue}" style="width:100%;margin:10px 0;accent-color:#0f766e;" oninput="updateSim(this.value)" />
+      <div id="sim-out" style="padding:14px;border-radius:14px;background:#fffdf9;border:2px solid #5eead4;color:#0f172a;font-weight:600;"></div>
     </section>
 
-    <section class="card">
-      <span class="badge">Asesmen Formatif</span>
-      <h2>Latihan Soal Terkorelasi</h2>
+    <section class="card card-quiz">
+      <span class="badge" style="background:#9a3412;color:#ffffff;">Asesmen Formatif</span>
+      <h2 class="sd-display" style="color:#431407;">Latihan Soal Terkorelasi</h2>
       <div id="quiz-root"></div>
     </section>
 
-    <footer class="card">
-      <p class="tts-sentence" style="cursor:pointer;"><strong>Rangkuman:</strong> ${escapeHtml(lesson.summaryNarration)}</p>
-      <p style="font-size:12px;color:#64748b;">Dibuat dengan EduZone MPI Generator — 100% Gratis Tanpa API Berbayar • Created by ANDRIAN, S.S.Gr.</p>
+    <footer class="card card-summary">
+      <p class="tts-sentence sd-body" style="cursor:pointer;color:#064e3b;font-weight:700;"><strong class="sd-display">Rangkuman:</strong> ${escapeHtml(lesson.summaryNarration)}</p>
+      <p style="font-size:12.5px;color:#065f46;font-weight:700;margin-bottom:0;">Dibuat dengan EduZone MPI Generator — 100% Gratis Tanpa API Berbayar • Created by ANDRIAN, S.S.Gr.</p>
     </footer>
   </div>
 
@@ -457,9 +513,9 @@ export function buildMpiStandaloneHtml(
             signal: abortController.signal,
             body: JSON.stringify({
               text: mpiChunks[ci],
-              voiceName: 'Kore',
+              voiceName: 'Puck',
               model: 'gemini-3.8-flash-lite-tts',
-              styleKey: 'studio_narrator',
+              styleKey: 'storyteller',
               expressionLevel: 'natural',
               language: 'id-ID',
               responseFormat: 'binary',

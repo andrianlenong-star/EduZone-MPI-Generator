@@ -494,31 +494,31 @@ export default function VectorIllustrationRenderer({
   };
 
   return (
-    <div className={`rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs">
-        <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-          <i className="fa-solid fa-vector-square text-indigo-600" aria-hidden="true"></i>
+    <div className={`rounded-2xl border-2 border-[#93C5FD] bg-[#FFFDF9] overflow-hidden shadow-sm ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-gradient-to-r from-[#E0F2FE] via-[#F3E8FF] to-[#DCFCE7] border-b border-[#BAE6FD] text-xs">
+        <span className="mpi-sd-display font-semibold text-[#0C4A6E] flex items-center gap-1.5 text-xs md:text-sm">
+          <i className="fa-solid fa-vector-square text-[#0369A1]" aria-hidden="true"></i>
           AI Vector Illustration Engine ({renderMode === 'svg' ? 'SVG Vektor' : 'HTML Canvas'})
         </span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setRenderMode(renderMode === 'svg' ? 'canvas' : 'svg')}
-            className="px-2.5 py-1 rounded-md bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold cursor-pointer transition-colors"
+            className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#E0F2FE] text-[#1E1B4B] border border-[#93C5FD] font-bold cursor-pointer transition-colors"
           >
             {renderMode === 'svg' ? 'Tampilan HTML Canvas' : 'Tampilan SVG Vektor'}
           </button>
           <button
             type="button"
             onClick={handleDownloadPng}
-            className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer transition-colors"
+            className="px-2.5 py-1.5 rounded-lg bg-[#047857] hover:bg-[#065F46] text-white font-bold cursor-pointer transition-colors"
           >
             Unduh PNG
           </button>
         </div>
       </div>
 
-      <div className="relative w-full bg-slate-100">
+      <div className="relative w-full bg-[#F0F9FF]">
         <svg
           ref={svgRef}
           viewBox="0 0 800 450"

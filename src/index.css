@@ -21,6 +21,21 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+.mpi-sd-theme {
+  font-family: 'Nunito', 'Trebuchet MS', 'Segoe UI', sans-serif;
+  background: linear-gradient(145deg, #fef9c3 0%, #e0f2fe 34%, #fce7f3 68%, #dcfce7 100%);
+  color: #0f172a;
+}
+
+.mpi-sd-display {
+  font-family: 'Fredoka', 'Nunito', 'Trebuchet MS', sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.mpi-sd-body {
+  font-family: 'Nunito', 'Trebuchet MS', 'Segoe UI', sans-serif;
+}
+
 /* Custom scrollbar for output */
 textarea::-webkit-scrollbar {
   width: 8px;

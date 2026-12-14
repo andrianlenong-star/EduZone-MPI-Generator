@@ -19,18 +19,17 @@ import {
   validateTtsRequestBody,
 } from './ttsVoices.ts';
 
-test('validateTtsRequestBody strips HTML tags and defaults invalid voices safely', () => {
+test('validateTtsRequestBody strips HTML tags and defaults invalid voices and styles safely', () => {
   const result = validateTtsRequestBody({
     text: '<h2>Halo Siswa!</h2> <p>Mari belajar <b>ekosistem</b>.</p>',
     voiceName: 'UnknownVoice',
-    styleKey: 'storyteller',
     language: 'id-ID',
   });
 
   assert.equal(result.ok, true);
   if (result.ok) {
     assert.equal(result.data.text, 'Halo Siswa! Mari belajar ekosistem.');
-    assert.equal(result.data.voiceName, 'Kore');
+    assert.equal(result.data.voiceName, 'Puck');
     assert.equal(result.data.styleKey, 'storyteller');
     assert.equal(result.data.language, 'id-ID');
     assert.ok(result.data.styleInstruction.includes('Indonesian'));

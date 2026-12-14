@@ -262,6 +262,14 @@ test('mpiServer generates full lesson & vector scenes in 1 call, caches 24h, enf
     assert.equal(html.includes('OrbitControls.js'), false);
     assert.equal(html.includes('THREE.Clock'), false);
     assert.equal(/(budi|dino|sari|kiki|raka|lobi)/i.test(html), false);
+    assert.ok(html.includes('Fredoka'));
+    assert.ok(html.includes('Nunito'));
+    assert.ok(html.includes('card-header'));
+    assert.ok(html.includes('card-sim'));
+    assert.ok(html.includes('#fef9c3'));
+    assert.ok(html.includes('#1e1b4b'));
+    assert.ok(html.includes("voiceName: 'Puck'"));
+    assert.ok(html.includes("styleKey: 'storyteller'"));
 
     // 3. Second identical call hits 24h server cache (0 new calls)
     const res2 = await generateMpiLesson(

@@ -78,9 +78,9 @@ export const mediaInstructions: Record<MediaType, string> = {
 [MODE EKSEKUSI LANGSUNG: APLIKASI MPI LENGKAP + FITUR TTS GEMINI NEURAL FREE TIER & TAMPILAN BERSIH]
 - Bertindaklah sebagai Senior EdTech Web Developer dan Spesialis Audio/Voiceover Edukasi Indonesia (100% Free Tier Tanpa API Berbayar).
 - LANGSUNG BANGUN seluruh aplikasi MPI utuh yang berfungsi penuh di Gemini Canvas dalam respons ini (bukan rancangan atau potongan kode).
-- Standar Visual Bersih & Suara Default WAJIB:
-  - **Tampilan MPI Bersih & Fokus Belajar**: Utamakan tata letak kartu belajar yang bersih, rapi, mudah dibaca, dan bebas distraksi dengan **diagram konsep SVG/HTML bersih** (atau simulasi interaktif 2D jika relevan). **TANPA panggung 3D latar belajar tematik, TANPA visualizer audio pod/gelombang suara, dan TANPA tokoh/maskot karakter manusia maupun hewan** (cukup narasi suara Studio AI TTS). DILARANG memakai API gambar berbayar.
-  - **Default TTS (Free Tier)**: Gunakan \`POST /api/tts\` yang memanggil **Gemini Neural TTS Free Tier** (\`gemini-3.8-flash-lite-tts\` atau alternatif \`gemini-3.8-flash-tts\` via \`@google/genai\` \`apiVersion: 'v1beta'\` dengan \`speechMetadata.style\` guru SD Indonesia hangat & \`prebuiltVoiceConfig\`), audio WAV 24kHz melalui \`HTMLAudioElement\`, serta cache audio lokal (IndexedDB / Map) agar hemat kuota.
+- Standar Visual Bersih, Pastel Ceria SD & Suara Default WAJIB:
+  - **Tampilan MPI Pastel Ceria SD & Kontras Tinggi**: Gunakan **latar belakang pastel berwarna-warni ramah anak SD** (kombinasi pastel kuning mentega \`#FEF9C3\`, biru langit \`#E0F2FE\`, mint \`#DCFCE7\`, persik \`#FFEDD5\`, dan lavender \`#F3E8FF\`) dengan **font style bulat ramah anak SD** (\`Fredoka\` untuk judul/subjudul dan \`Nunito\` berukuran \`15px–17px\` yang lega untuk materi) serta **warna teks kontras tinggi** (mis. biru tua \`#1E1B4B\`, slate gelap \`#0F172A\`, hijau hutan \`#064E3B\`, rasio kontras $\\ge 4.5:1$ — dilarang teks pucat di atas pastel!). Sertakan **diagram konsep SVG/HTML bersih** (atau simulasi interaktif 2D jika relevan). **TANPA panggung 3D latar belajar tematik, TANPA visualizer audio pod/gelombang suara, dan TANPA tokoh/maskot karakter manusia maupun hewan** (cukup narasi suara Studio AI TTS). DILARANG memakai API gambar berbayar.
+  - **Default TTS (Free Tier)**: Gunakan \`POST /api/tts\` yang memanggil **Gemini Neural TTS Free Tier** (\`gemini-3.8-flash-lite-tts\` sebagai model utama atau alternatif \`gemini-3.8-flash-tts\` via \`@google/genai\` \`apiVersion: 'v1beta'\`, default suara **Kak Bima / \`Puck\`** Laki-laki — Pemandu Energik dengan gaya bicara **Pendongeng Anak Ekspresif / \`storyteller\`** via \`speechMetadata.style\` & \`prebuiltVoiceConfig\`), audio WAV 24kHz melalui \`HTMLAudioElement\`, serta cache audio lokal (IndexedDB / Map) agar hemat kuota.
   - **DILARANG menjadikan suara browser (\`window.speechSynthesis\`) sebagai suara default!** Browser TTS hanya boleh menjadi cadangan darurat jika kuota habis atau backend/API tidak tersedia di lingkungan Gemini Canvas (tampilkan keterangan konfigurasi jujur).
   - **Keamanan Kunci API**: Akses \`process.env.GEMINI_API_KEY\` hanya di server backend (\`credentials: 'include'\` + \`X-Requested-With: XMLHttpRequest\`); dilarang menanam API key di frontend.
 - Spesifikasi Teknis Fitur TTS yang LANGSUNG Diimplementasikan:
@@ -97,8 +97,8 @@ export const mediaInstructions: Record<MediaType, string> = {
 - Pastikan aplikasi web mencakup secara nyata seluruh alur belajar:
   1) **Halaman Pembuka** ramah siswa SD/SMP + tombol mulai & navigasi antarmodul yang berfungsi penuh.
   2) **Tujuan Pembelajaran & Apersepsi** berbasis kehidupan nyata dengan narasi suara Studio AI TTS (tanpa tokoh/maskot karakter).
-  3) **Materi Pembelajaran Lengkap & Bertahap** dalam tampilan yang bersih, rapi, dan fokus belajar dengan **diagram konsep SVG/HTML bersih** — TANPA panggung 3D latar belajar, TANPA visualizer audio, TANPA tokoh karakter manusia/hewan, dan TANPA API gambar berbayar.
-  4) **Narasi Suara Gemini Neural TTS Free Tier** (\`gemini-3.8-flash-lite-tts\` / \`gemini-3.8-flash-tts\` via \`/api/tts\`, \`speechMetadata.style\` guru Indonesia hangat, \`audio.preservesPitch = true\`) + Audio Player lengkap (**Play, Pause, Resume, Stop, Replay, Previous, Next**, Progress bar/Seek, Volume, kecepatan \`0.75x–1.5x\`, cache audio lokal), dengan \`window.speechSynthesis\` hanya sebagai cadangan opsional dan keterangan konfigurasi jujur bila backend belum aktif.
+  3) **Materi Pembelajaran Lengkap & Bertahap** dengan **background berwarna pastel yang colorful ramah anak SD** (perpaduan biru langit pastel, kuning mentega, mint lembut, persik, dan lavender), **font style bulat ramah anak SD** (\`Fredoka\` untuk judul & \`Nunito\` \`15px–17px\` untuk isi materi) dengan **warna font kontras tinggi** (\`#1E1B4B\` / \`#0F172A\`, minimal rasio kontras 4.5:1) serta **diagram konsep SVG/HTML bersih** — TANPA panggung 3D latar belajar, TANPA visualizer audio, TANPA tokoh karakter manusia/hewan, dan TANPA API gambar berbayar.
+  4) **Narasi Suara Gemini Neural TTS Free Tier** (\`gemini-3.8-flash-lite-tts\` utama / \`gemini-3.8-flash-tts\` via \`/api/tts\`, default suara **Kak Bima / \`Puck\`** & gaya **Pendongeng Anak Ekspresif / \`storyteller\`** lewat \`speechMetadata.style\`, \`audio.preservesPitch = true\`) + Audio Player lengkap (**Play, Pause, Resume, Stop, Replay, Previous, Next**, Progress bar/Seek, Volume, kecepatan \`0.75x–1.5x\`, cache audio lokal), dengan \`window.speechSynthesis\` hanya sebagai cadangan opsional dan keterangan konfigurasi jujur bila backend belum aktif.
   5) **Simulasi Interaktif**: Bangun simulasi/eksperimen web interaktif yang nyata **HANYA JIKA RELEVAN** dengan mata pelajaran, kelas, dan topik (jika kurang relevan untuk topik tertentu, fokus pada aktivitas eksplorasi konsep yang sesuai tanpa memaksakan simulasi yang janggal).
   6) **Aktivitas Siswa & LKPD Digital Interaktif**: Lembar kerja digital yang bisa langsung diisi/dikerjakan siswa dengan umpan balik langsung.
   7) **Kuis Evaluasi Otomatis, Skor & Pembahasan Jawaban**: Soal bervariasi dengan penilaian skor otomatis serta pembahasan edukatif untuk jawaban benar maupun salah.
@@ -223,11 +223,14 @@ export function generatePromptText(input: PromptInput, apiBaseUrl = ''): string 
   finalPrompt += `8. Kuis asesmen C1–C4, evaluasi otomatis, penghitungan skor, dan **pembahasan jawaban** konstruktif.\n`;
   finalPrompt += `9. Kesimpulan, **Refleksi** pembelajaran siswa, dan panel Bridge konfigurasi jujur apabila backend/token sesi belum terhubung di pratinjau Gemini Canvas.\n\n`;
 
-  finalPrompt += `🎨🎙️ STANDAR TAMPILAN BERSIH, AUDIO GEMINI NEURAL & ZERO-COST (100% FREE TIER):\n`;
-  finalPrompt += `- VISUAL (TAMPILAN BERSIH TANPA PANGGUNG 3D & TANPA VISUALIZER AUDIO): Jaga agar antarmuka MPI bersih, rapi, dan fokus pada materi pembelajaran serta diagram konsep SVG/HTML yang jelas. **DILARANG membuat panggung 3D latar belajar tematik (ruang kelas kayu, meja buku, jendela), DILARANG menambahkan visualizer audio (gelombang/equalizer/orb suara), DILARANG memakai API gambar berbayar, dan DILARANG menambahkan tokoh atau maskot karakter (manusia, anak kelas, guru berkacamata/rompi, maupun hewan maskot) — cukup suara narator Studio AI Gemini Neural TTS saja.**\n`;
+  finalPrompt += `🎨🎙️ STANDAR TAMPILAN PASTEL CERIA SD, AUDIO GEMINI NEURAL & ZERO-COST (100% FREE TIER):\n`;
+  finalPrompt += `- VISUAL (BACKGROUND PASTEL COLORFUL SD + FONT RAMAH ANAK SD + KONTRAS TINGGI, TANPA PANGGUNG 3D & TANPA VISUALIZER AUDIO):\n`;
+  finalPrompt += `  * **Background Pastel Colorful Ramah Anak SD**: Gunakan latar kanvas gradasi pastel ceria (kuning mentega \`#FEF9C3\`, biru langit pastel \`#E0F2FE\`, rose lembut \`#FCE7F3\`, dan mint pastel \`#DCFCE7\`) serta kartu per bagian dengan warna pastel berbeda yang harmonis (Apersepsi kuning mentega \`#FEF3C7\`, Materi lavender \`#F3E8FF\`, Simulasi mint \`#CCFBF1\`, Kuis persik \`#FFEDD5\`, Rangkuman hijau mint \`#DCFCE7\`).\n`;
+  finalPrompt += `  * **Font Style & Font Color Kontras Tinggi untuk Anak SD**: Muat Google Fonts \`Fredoka\` (untuk judul/subjudul/tab modul yang bulat dan ramah anak SD) dan \`Nunito\` (untuk isi materi, LKPD, serta opsi kuis berukuran \`15px–17px\` dengan \`line-height: 1.7\`). Pastikan warna font selalu gelap dan kontras tinggi di atas pastel (mis. \`#1E1B4B\`, \`#0F172A\`, \`#134E4A\`, \`#431407\` dengan rasio kontras minimal 4.5:1; DILARANG memakai teks pucat di atas background pastel!).\n`;
+  finalPrompt += `  * **Diagram Konsep Bersih**: Lengkapi materi dengan diagram konsep SVG/HTML yang jelas. **DILARANG membuat panggung 3D latar belajar tematik (ruang kelas kayu, meja buku, jendela), DILARANG menambahkan visualizer audio (gelombang/equalizer/orb suara), DILARANG memakai API gambar berbayar, dan DILARANG menambahkan tokoh atau maskot karakter (manusia, anak kelas, guru berkacamata/rompi, maupun hewan maskot) — cukup suara narator Studio AI Gemini Neural TTS saja.**\n`;
   finalPrompt += `- AUDIO DEFAULT (STUDIO AI GEMINI NEURAL FREE TIER — BUKAN SUARA ROBOT BROWSER):\n`;
   finalPrompt += `  * Tetapkan \`engine = 'studio_ai'\` sebagai SATU-SATUNYA default saat halaman dibuka.\n`;
-  finalPrompt += `  * Panggil endpoint Studio AI Free Tier \`POST ${serverEndpointPreview}\` (model default \`gemini-3.8-flash-lite-tts\`, alternatif \`gemini-3.8-flash-tts\`, voice \`Kore\`, \`styleKey: 'studio_narrator'\`, \`expressionLevel: 'natural'\`, \`language: '${ttsLang}'\`, \`responseFormat: 'binary'\`), dengan header \`Content-Type: application/json\`, \`X-Requested-With: XMLHttpRequest\`, serta \`Authorization: Bearer <TOKEN_SESI>\` bila lintas domain (\`credentials: sameOrigin ? 'include' : 'omit'\`). Pecah teks panjang (> 1800 karakter) menjadi segmen kalimat lalu gabungkan stream biner \`audio/wav\` menjadi satu audio utuh agar materi panjang tidak terkena batas 2000 karakter, lalu putar melalui \`HTMLAudioElement\` (\`audio.preservesPitch = true\`).\n`;
+  finalPrompt += `  * Panggil endpoint Studio AI Free Tier \`POST ${serverEndpointPreview}\` (model default \`gemini-3.8-flash-lite-tts\`, alternatif \`gemini-3.8-flash-tts\`, voice default \`Puck\` [Kak Bima — Laki-laki Pemandu Energik], \`styleKey: 'storyteller'\` [Pendongeng Anak Ekspresif / Storytelling], \`expressionLevel: 'natural'\`, \`language: '${ttsLang}'\`, \`responseFormat: 'binary'\`), dengan header \`Content-Type: application/json\`, \`X-Requested-With: XMLHttpRequest\`, serta \`Authorization: Bearer <TOKEN_SESI>\` bila lintas domain (\`credentials: sameOrigin ? 'include' : 'omit'\`). Pecah teks panjang (> 1800 karakter) menjadi segmen kalimat lalu gabungkan stream biner \`audio/wav\` menjadi satu audio utuh agar materi panjang tidak terkena batas 2000 karakter, lalu putar melalui \`HTMLAudioElement\` (\`audio.preservesPitch = true\`).\n`;
   finalPrompt += `  * Sertakan panel ringkas **Bridge Koneksi Studio AI** (input URL Server default \`${cleanOrigin || 'https://domain-eduzone-anda.vercel.app'}\` dan input **Token Sesi Guru** tersimpan di \`sessionStorage\`, terbuka otomatis saat lintas domain belum memiliki token) di bagian kontrol audio agar saat dijalankan di domain pratinjau Gemini Canvas (\`gemini.google.com\`), suara Studio AI Gemini Neural tetap berjalan nyata!\n`;
   finalPrompt += `  * **DILARANG keras menyulap \`window.speechSynthesis\` menjadi default atau fallback diam-diam saat Play!** Jika server/token belum diisi atau kuota habis, tampilkan pesan jelas + tombol **Atur Token Bridge** / **Coba Lagi**; sediakan opsi \`Suara Browser\` hanya sebagai pilihan manual eksplisit.\n`;
   finalPrompt += `- BIAYA (Rp0): Dilarang menggunakan layanan/API berbayar, dilarang mengaktifkan Cloud Billing atau auto-fallback berbayar, dan dilarang menanamkan \`GEMINI_API_KEY\` atau password guru di kode frontend.\n\n`;
@@ -271,7 +274,9 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
         window.EDUZONE_API_BASE + window.EDUZONE_AUTH_TOKEN) agar Studio AI TTS langsung aktif.
      ======================================================== -->
 
-<div id="eduzone-tts-module" class="w-full max-w-4xl mx-auto my-6 p-5 bg-white rounded-2xl shadow-lg border border-indigo-100">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" />
+
+<div id="eduzone-tts-module" class="eduzone-sd-pastel w-full max-w-4xl mx-auto my-6 p-5 sm:p-6 rounded-3xl shadow-lg border-2 border-[#FDE68A] bg-gradient-to-br from-[#FEF9C3] via-[#E0F2FE] to-[#FCE7F3]">
   <!-- Bar Kontrol Audio Pro (7 Tombol + Seek + Volume + 0.75x-1.5x + Bridge Studio AI) -->
   <div class="p-4 rounded-2xl bg-slate-900 text-slate-100 mb-5 border border-slate-800">
     <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-800">
@@ -289,9 +294,9 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
           <option value="gemini-3.8-flash-tts">gemini-3.8-flash-tts (Alternatif)</option>
         </select>
         <select id="tts-voice-select" onchange="eduzoneNeuralTTS.setVoice(this.value)" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-700 bg-slate-800 text-slate-100 outline-none cursor-pointer">
-          <option value="Kore" selected>Bu Nadia (Perempuan — Guru Hangat)</option>
+          <option value="Puck" selected>Kak Bima (Laki-laki — Pemandu Energik)</option>
+          <option value="Kore">Bu Nadia (Perempuan — Guru Hangat)</option>
           <option value="Zephyr">Kak Rani (Perempuan — Pendongeng Ceria)</option>
-          <option value="Puck">Kak Bima (Laki-laki — Pemandu Energik)</option>
           <option value="Charon">Pak Arif (Laki-laki — Dokumenter Tenang)</option>
           <option value="Fenrir">Pak Dimas (Laki-laki — Tutor Jelas)</option>
         </select>
@@ -359,30 +364,41 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
     </div>
   </div>
 
-  <!-- Area Konten Pembelajaran yang Disorot Otomatis (Klik Kalimat untuk Lompat) -->
-  <article id="tts-content-area" class="prose max-w-none text-gray-700 leading-relaxed">
-    <h2 class="text-xl font-extrabold text-indigo-900 mb-2 tts-sentence cursor-pointer">
+  <!-- Area Konten Pembelajaran Pastel Ceria SD yang Disorot Otomatis (Klik Kalimat untuk Lompat) -->
+  <article id="tts-content-area" class="eduzone-sd-body max-w-none space-y-3 text-[#0F172A] leading-relaxed">
+    <h2 class="eduzone-sd-display text-2xl font-bold text-[#1E1B4B] p-3.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#FCD34D] tts-sentence cursor-pointer">
       Mengenal Ekosistem dan Rantai Makanan
     </h2>
-    <p class="mb-3 tts-sentence cursor-pointer">
+    <p class="p-3.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#7DD3FC] text-[#0C4A6E] font-bold text-base tts-sentence cursor-pointer">
       Ekosistem (ecosystem) adalah hubungan timbal balik antara makhluk hidup dan lingkungan sekitarnya.
     </p>
-    <p class="mb-3 tts-sentence cursor-pointer">
+    <p class="p-3.5 rounded-2xl bg-[#F3E8FF] border-2 border-[#D8B4FE] text-[#3B0764] font-bold text-base tts-sentence cursor-pointer">
       Di dalam ekosistem terdapat produsen seperti tumbuhan hijau yang menghasilkan makanan sendiri melalui fotosintesis.
     </p>
-    <p class="tts-sentence cursor-pointer">
+    <p class="p-3.5 rounded-2xl bg-[#DCFCE7] border-2 border-[#86EFAC] text-[#064E3B] font-bold text-base tts-sentence cursor-pointer">
       Konsumen memakan tumbuhan, sedangkan carnivore memangsa hewan herbivora untuk menjaga keseimbangan alam.
     </p>
   </article>
 </div>
 
 <style>
+  .eduzone-sd-pastel {
+    font-family: 'Nunito', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  }
+  .eduzone-sd-display {
+    font-family: 'Fredoka', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+  .eduzone-sd-body {
+    font-family: 'Nunito', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+    line-height: 1.72;
+  }
   .tts-highlight {
-    background-color: #fef08a !important;
-    color: #1e1b4b !important;
-    border-radius: 6px;
-    padding: 4px 8px;
-    box-shadow: 0 0 0 2px #fde047;
+    background-color: #fde047 !important;
+    color: #0f172a !important;
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-shadow: 0 0 0 2px #ca8a04;
     transition: all 0.2s ease-in-out;
   }
 </style>
@@ -402,7 +418,7 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
     let ranges = [];
     let rate = 1.0;
     let volume = 1.0;
-    let voiceName = 'Kore';
+    let voiceName = 'Puck';
     let isPaused = false;
     let isPlaying = false;
     let currentAudio = null;
@@ -642,7 +658,7 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
           text: chunks[i],
           voiceName,
           model,
-          styleKey: 'studio_narrator',
+          styleKey: 'storyteller',
           expressionLevel,
           language: 'id-ID',
           responseFormat: 'binary',
@@ -845,7 +861,7 @@ export function getReadyToUseTTSCode(apiBaseUrl = ''): string {
         updateStatus('Model TTS Free Tier dipilih: ' + model);
       },
       setVoice: function (newVoice) {
-        voiceName = newVoice || 'Kore';
+        voiceName = newVoice || 'Puck';
         if (engine === 'studio_ai' && isPlaying) playFrom(0);
       },
       setExpression: function (nextExpr) {
@@ -869,7 +885,7 @@ const ttsAi = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 
 const ALLOWED_FREE_TTS = new Set(['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts']);
 
 app.post('/api/tts', async (req, res) => {
-  const { text, voiceName = 'Kore', model = 'gemini-3.8-flash-lite-tts', responseFormat } = req.body;
+  const { text, voiceName = 'Puck', model = 'gemini-3.8-flash-lite-tts', responseFormat } = req.body;
   if (!ALLOWED_FREE_TTS.has(model)) {
     return res.status(403).json({ error: 'Model berbayar diblokir. Gunakan Free Tier saja.' });
   }
@@ -880,7 +896,7 @@ app.post('/api/tts', async (req, res) => {
       parts: [{
         text,
         speechMetadata: {
-          style: 'Speak in warm, friendly Indonesian elementary school teacher voice with crisp articulation, natural comma/period pauses, and encouraging intonation. Avoid robotic cadence.',
+          style: 'Speak like an expressive Indonesian educational storyteller reading to primary students, bringing characters and ideas to life with gentle pitch rises, comforting warmth, and natural storytelling pauses.',
         },
       }],
     }],

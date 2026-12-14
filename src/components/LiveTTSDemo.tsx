@@ -122,8 +122,8 @@ export default function LiveTTSDemo({
   const [presetMode, setPresetMode] = useState<DemoPresetMode>('id');
   const [customText, setCustomText] = useState<string>(DEFAULT_CUSTOM_TEXT);
   const [customLanguageMode, setCustomLanguageMode] = useState<'auto' | TTSLanguage>('auto');
-  const [voiceName, setVoiceName] = useState<TTSVoiceName>('Kore');
-  const [styleKey, setStyleKey] = useState<TTSStyleKey>('studio_narrator');
+  const [voiceName, setVoiceName] = useState<TTSVoiceName>('Puck');
+  const [styleKey, setStyleKey] = useState<TTSStyleKey>('storyteller');
   const [expressionLevel, setExpressionLevel] = useState<TTSExpressionLevel>('natural');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
   const [volume, setVolume] = useState<number>(1.0);

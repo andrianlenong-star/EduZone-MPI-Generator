@@ -222,8 +222,8 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
 
   // Audio playback state (Gemini Neural TTS Free Tier)
   const [ttsModel, setTtsModel] = useState<FreeTierTtsModel>(TTS_DEFAULT_MODEL);
-  const [voiceName, setVoiceName] = useState<TTSVoiceName>('Kore');
-  const [styleKey, setStyleKey] = useState<TTSStyleKey>('studio_narrator');
+  const [voiceName, setVoiceName] = useState<TTSVoiceName>('Puck');
+  const [styleKey, setStyleKey] = useState<TTSStyleKey>('storyteller');
   const [expressionLevel, setExpressionLevel] = useState<TTSExpressionLevel>('natural');
   const [scopeMode, setScopeMode] = useState<TtsScopeMode>('full');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
@@ -1589,15 +1589,15 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
         />
       </div>
 
-      {/* Interactive MPI Canvas Lesson Body */}
-      <article className="space-y-5">
-        {/* Lesson Title & Apersepsi */}
-        <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-2">
+      {/* Interactive MPI Canvas Lesson Body — Tema Pastel Ceria SD & Kontras Tinggi */}
+      <article className="mpi-sd-theme rounded-3xl p-4 sm:p-6 border-2 border-[#FDE68A] shadow-md space-y-5">
+        {/* Lesson Title & Apersepsi — Buttercream & Sunshine Pastel */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#FEF9C3] via-[#FEF3C7] to-[#FFEDD5] border-2 border-[#FCD34D] shadow-sm space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+            <span className="mpi-sd-display text-xs font-semibold uppercase tracking-wide text-[#431407] bg-white/80 px-3 py-1 rounded-xl border border-[#FBBF24]">
               {lesson.subjectLabel} • {lesson.phaseLabel}
             </span>
-            <span className="text-[11px] text-slate-500 font-mono">
+            <span className="text-[11px] text-[#312E81] font-mono bg-white/75 px-2.5 py-1 rounded-lg border border-[#FDE68A]">
               Sumber: {lesson.generatedByModel}
             </span>
           </div>
@@ -1605,8 +1605,10 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             onClick={() => {
               if (scopeMode === 'full') void handlePlayMpiAudio(0);
             }}
-            className={`text-lg font-extrabold text-indigo-950 p-1.5 rounded-lg cursor-pointer transition-colors ${
-              scopeMode === 'full' && activeSentenceIdx === 0 ? 'bg-amber-200 ring-2 ring-amber-400' : ''
+            className={`mpi-sd-display text-xl md:text-2xl font-bold text-[#1E1B4B] p-2 rounded-xl cursor-pointer transition-colors ${
+              scopeMode === 'full' && activeSentenceIdx === 0
+                ? 'bg-[#FDE047] text-[#0F172A] ring-2 ring-[#CA8A04]'
+                : 'hover:bg-white/60'
             }`}
           >
             {lesson.title}
@@ -1615,8 +1617,10 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             onClick={() => {
               if (scopeMode === 'full') void handlePlayMpiAudio(1);
             }}
-            className={`text-sm text-slate-700 leading-relaxed p-1.5 rounded-lg cursor-pointer transition-colors ${
-              scopeMode === 'full' && activeSentenceIdx === 1 ? 'bg-amber-200 ring-2 ring-amber-400' : ''
+            className={`mpi-sd-body text-[15px] md:text-base font-semibold text-[#1F2937] leading-relaxed p-2 rounded-xl cursor-pointer transition-colors ${
+              scopeMode === 'full' && activeSentenceIdx === 1
+                ? 'bg-[#FDE047] text-[#0F172A] ring-2 ring-[#CA8A04]'
+                : 'hover:bg-white/60'
             }`}
           >
             {lesson.apersepsi}
@@ -1624,30 +1628,49 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
         </div>
 
         {/* Concept Tabs + Clean Educational SVG Diagram */}
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              {lesson.concepts.map((c, idx) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setActiveConceptIdx(idx)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border transition-colors ${
-                    activeConceptIdx === idx
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  Konsep {idx + 1}: {c.keyTerm}
-                </button>
-              ))}
+              {lesson.concepts.map((c, idx) => {
+                const tabPalettes = [
+                  {
+                    active: 'bg-[#0369A1] text-white border-[#075985] shadow-sm',
+                    idle: 'bg-[#E0F2FE] text-[#0C4A6E] border-[#7DD3FC] hover:bg-[#BAE6FD]',
+                  },
+                  {
+                    active: 'bg-[#047857] text-white border-[#065F46] shadow-sm',
+                    idle: 'bg-[#DCFCE7] text-[#064E3B] border-[#6EE7B7] hover:bg-[#BBF7D0]',
+                  },
+                  {
+                    active: 'bg-[#C2410C] text-white border-[#9A3412] shadow-sm',
+                    idle: 'bg-[#FFEDD5] text-[#431407] border-[#FDBA74] hover:bg-[#FED7AA]',
+                  },
+                  {
+                    active: 'bg-[#6D28D9] text-white border-[#5B21B6] shadow-sm',
+                    idle: 'bg-[#F3E8FF] text-[#3B0764] border-[#D8B4FE] hover:bg-[#E9D5FF]',
+                  },
+                ];
+                const palette = tabPalettes[idx % tabPalettes.length];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveConceptIdx(idx)}
+                    className={`mpi-sd-display px-3.5 py-2 rounded-xl text-xs md:text-sm font-semibold cursor-pointer border-2 transition-colors ${
+                      activeConceptIdx === idx ? palette.active : palette.idle
+                    }`}
+                  >
+                    Konsep {idx + 1}: {c.keyTerm}
+                  </button>
+                );
+              })}
             </div>
 
             <button
               type="button"
               onClick={handleRefreshConceptVector}
               disabled={isRefreshingVector}
-              className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+              className="mpi-sd-body px-3.5 py-2 rounded-xl bg-[#FCE7F3] hover:bg-[#FBCFE8] text-[#831843] border-2 border-[#F9A8D4] text-xs font-bold cursor-pointer disabled:opacity-60 flex items-center gap-1.5 transition-colors"
             >
               <i
                 className={`fa-solid ${isRefreshingVector ? 'fa-spinner fa-spin' : 'fa-paintbrush'}`}
@@ -1658,7 +1681,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
           </div>
 
           {activeConcept && (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <VectorIllustrationRenderer
                 scene={activeConcept.vectorScene}
                 onSvgMarkupReady={(markup) => {
@@ -1666,25 +1689,26 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
                 }}
               />
 
+              {/* Concept Narration Card — Soft Lavender & Rose Blossom Pastel */}
               <div
                 onClick={() =>
                   handlePlayMpiAudio(
                     scopeMode === 'segment' ? 0 : firstConceptStartIdx + activeConceptIdx * 2,
                   )
                 }
-                className={`p-4 rounded-xl border transition-colors cursor-pointer ${
+                className={`p-4 sm:p-5 rounded-2xl border-2 transition-colors cursor-pointer shadow-sm ${
                   (scopeMode === 'segment' && activeSentenceIdx >= 0) ||
                   (scopeMode === 'full' &&
                     activeSentenceIdx >= firstConceptStartIdx + activeConceptIdx * 2 &&
                     activeSentenceIdx <= firstConceptStartIdx + activeConceptIdx * 2 + 1)
-                    ? 'bg-amber-100 border-amber-400'
-                    : 'bg-white border-slate-200'
+                    ? 'bg-[#FDE047] border-[#CA8A04] text-[#0F172A]'
+                    : 'bg-gradient-to-br from-[#F3E8FF] via-[#FDF2F8] to-[#FFFFFF] border-[#D8B4FE]'
                 }`}
               >
-                <h4 className="font-bold text-slate-900 text-sm mb-1">
+                <h4 className="mpi-sd-display font-bold text-[#3B0764] text-base md:text-lg mb-1.5">
                   {activeConcept.heading}
                 </h4>
-                <p className="text-xs md:text-sm text-slate-700 leading-relaxed">
+                <p className="mpi-sd-body text-[15px] md:text-base font-semibold text-[#0F172A] leading-relaxed">
                   {activeConcept.narrationText}
                 </p>
               </div>
@@ -1692,20 +1716,22 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
           )}
         </div>
 
-        {/* Pilar 2: Interactive Simulation */}
-        <section className="p-4 rounded-xl bg-sky-50/70 border border-sky-200 space-y-3">
+        {/* Pilar 2: Interactive Simulation — Fresh Mint & Sky Aqua Pastel */}
+        <section className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#CCFBF1] via-[#E0F2FE] to-[#F0FDF4] border-2 border-[#5EEAD4] shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-bold text-sky-950 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-sliders text-sky-600" aria-hidden="true"></i>
+            <h4 className="mpi-sd-display font-bold text-[#134E4A] text-base md:text-lg flex items-center gap-2">
+              <i className="fa-solid fa-sliders text-[#0F766E]" aria-hidden="true"></i>
               {lesson.simulation.title}
             </h4>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-sky-100 text-sky-900">
+            <span className="mpi-sd-display text-xs md:text-sm font-bold px-3 py-1 rounded-xl bg-[#0F766E] text-white shadow-xs">
               {simValue} {lesson.simulation.unit}
             </span>
           </div>
-          <p className="text-xs text-slate-600">{lesson.simulation.instruction}</p>
+          <p className="mpi-sd-body text-sm font-semibold text-[#0F172A]">
+            {lesson.simulation.instruction}
+          </p>
           <div>
-            <div className="flex justify-between text-[11px] font-semibold text-slate-600 mb-1">
+            <div className="flex justify-between text-xs font-bold text-[#134E4A] mb-1.5">
               <span>{lesson.simulation.minLabel}</span>
               <span>{lesson.simulation.variableLabel}</span>
               <span>{lesson.simulation.maxLabel}</span>
@@ -1717,38 +1743,40 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
               value={simValue}
               aria-label={lesson.simulation.variableLabel}
               onChange={(e) => setSimValue(Number(e.target.value))}
-              className="w-full accent-sky-600 cursor-pointer"
+              className="w-full accent-[#0F766E] cursor-pointer h-2.5"
             />
           </div>
           {currentOutcome && (
             <div
-              className={`p-3 rounded-lg border text-xs ${
+              className={`p-3.5 rounded-xl border-2 text-sm ${
                 currentOutcome.tone === 'balanced'
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                  ? 'bg-[#DCFCE7] border-[#4ADE80] text-[#064E3B]'
                   : currentOutcome.tone === 'high'
-                    ? 'bg-amber-50 border-amber-300 text-amber-950'
-                    : 'bg-white border-slate-200 text-slate-800'
+                    ? 'bg-[#FEF3C7] border-[#FBBF24] text-[#451A03]'
+                    : 'bg-[#FFFDF9] border-[#7DD3FC] text-[#0F172A]'
               }`}
             >
-              <strong className="block">{currentOutcome.label}</strong>
-              <p className="mt-1">{currentOutcome.effectSummary}</p>
+              <strong className="mpi-sd-display block text-base">{currentOutcome.label}</strong>
+              <p className="mpi-sd-body mt-1 font-semibold leading-relaxed">
+                {currentOutcome.effectSummary}
+              </p>
             </div>
           )}
         </section>
 
-        {/* Pilar 3: Interactive Formative Assessment Quiz */}
-        <section className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-clipboard-check text-indigo-600" aria-hidden="true"></i>
+        {/* Pilar 3: Interactive Formative Assessment Quiz — Warm Peach & Rose Cream Pastel */}
+        <section className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#FFEDD5] via-[#FFF1F2] to-[#FEFCE8] border-2 border-[#FDBA74] shadow-sm space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="mpi-sd-display font-bold text-[#431407] text-base md:text-lg flex items-center gap-2">
+              <i className="fa-solid fa-clipboard-check text-[#C2410C]" aria-hidden="true"></i>
               Asesmen Formatif Terkorelasi ({lesson.quiz.length} Soal)
             </h4>
-            <span className="text-xs font-bold text-indigo-700">
+            <span className="mpi-sd-display text-xs md:text-sm font-bold px-3 py-1 rounded-xl bg-[#9A3412] text-white">
               Skor: {quizScore} / {lesson.quiz.length}
             </span>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {lesson.quiz.map((q, qi) => {
               const picked = selectedAnswers[q.id];
               const hasAnswered = typeof picked === 'number';
@@ -1756,12 +1784,12 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
               return (
                 <div
                   key={q.id}
-                  className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2"
+                  className="p-3.5 sm:p-4 rounded-2xl bg-[#FFFDF9] border-2 border-[#FED7AA] space-y-2.5"
                 >
-                  <p className="text-xs md:text-sm font-semibold text-slate-900">
+                  <p className="mpi-sd-body text-[15px] md:text-base font-extrabold text-[#1E1B4B]">
                     {qi + 1}. {q.question}
                   </p>
-                  <div className="grid grid-cols-1 gap-1.5">
+                  <div className="grid grid-cols-1 gap-2">
                     {q.options.map((opt, oi) => {
                       const isChosen = picked === oi;
                       return (
@@ -1771,12 +1799,12 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
                           onClick={() =>
                             setSelectedAnswers((prev) => ({ ...prev, [q.id]: oi }))
                           }
-                          className={`text-left px-3 py-2 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+                          className={`mpi-sd-body text-left px-3.5 py-2.5 rounded-xl text-sm font-bold border-2 cursor-pointer transition-colors ${
                             isChosen
                               ? oi === q.correctIndex
-                                ? 'bg-emerald-100 border-emerald-500 text-emerald-950 font-bold'
-                                : 'bg-red-100 border-red-400 text-red-950 font-bold'
-                              : 'bg-white border-slate-200 hover:bg-indigo-50 text-slate-800'
+                                ? 'bg-[#D1FAE5] border-[#059669] text-[#064E3B]'
+                                : 'bg-[#FEE2E2] border-[#DC2626] text-[#7F1D1D]'
+                              : 'bg-[#FFFBEB] border-[#FDE68A] hover:bg-[#E0F2FE] hover:border-[#7DD3FC] text-[#0F172A]'
                           }`}
                         >
                           {String.fromCharCode(65 + oi)}. {opt}
@@ -1786,10 +1814,13 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
                   </div>
                   {hasAnswered && (
                     <p
-                      className={`text-xs font-medium ${
-                        isRight ? 'text-emerald-700' : 'text-red-700'
+                      className={`mpi-sd-body text-xs md:text-sm font-bold px-3 py-2 rounded-xl border ${
+                        isRight
+                          ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#065F46]'
+                          : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
                       }`}
                     >
+                      {isRight ? 'Benar — ' : 'Coba Lagi — '}
                       {isRight ? q.feedbackCorrect : q.feedbackWrong}
                     </p>
                   )}
@@ -1799,20 +1830,20 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
           </div>
         </section>
 
-        {/* Summary */}
+        {/* Summary — Fresh Meadow Mint Pastel */}
         <div
           onClick={() => {
             if (scopeMode === 'full') {
               void handlePlayMpiAudio(fullNarrationSentences.length - 1);
             }
           }}
-          className={`p-3.5 rounded-xl border text-xs md:text-sm cursor-pointer ${
+          className={`mpi-sd-body p-4 rounded-2xl border-2 text-sm md:text-[15px] font-bold leading-relaxed cursor-pointer transition-colors shadow-sm ${
             scopeMode === 'full' && activeSentenceIdx === fullNarrationSentences.length - 1
-              ? 'bg-amber-100 border-amber-400 text-slate-900'
-              : 'bg-slate-50 border-slate-200 text-slate-700'
+              ? 'bg-[#FDE047] border-[#CA8A04] text-[#0F172A]'
+              : 'bg-[#DCFCE7] border-[#86EFAC] text-[#064E3B] hover:bg-[#BBF7D0]'
           }`}
         >
-          <strong>Rangkuman:</strong> {lesson.summaryNarration}
+          <strong className="mpi-sd-display text-base">Rangkuman:</strong> {lesson.summaryNarration}
         </div>
       </article>
     </div>

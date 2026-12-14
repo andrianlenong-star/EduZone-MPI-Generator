@@ -166,6 +166,14 @@ test('getReadyToUseTTSCode defaults to studio_ai Free Tier TTS with clean layout
   assert.equal(code.includes('/api/illustration'), false);
   assert.equal(code.includes('gemini-3.1-flash-lite-image'), false);
   assert.equal(code.includes('eduzoneNanoBanana'), false);
+  assert.ok(code.includes('Fredoka'));
+  assert.ok(code.includes('Nunito'));
+  assert.ok(code.includes('eduzone-sd-pastel'));
+  assert.ok(code.includes('#FEF9C3'));
+  assert.ok(code.includes('#1E1B4B'));
+  assert.ok(code.includes('<option value="Puck" selected>Kak Bima'));
+  assert.ok(code.includes("let voiceName = 'Puck';"));
+  assert.ok(code.includes("styleKey: 'storyteller'"));
 
   const bridgedCode = getReadyToUseTTSCode('https://eduzone.example.com/');
   assert.ok(bridgedCode.includes("const DEFAULT_API_BASE = 'https://eduzone.example.com';"));
@@ -174,6 +182,11 @@ test('getReadyToUseTTSCode defaults to studio_ai Free Tier TTS with clean layout
 
   const bridgedPrompt = generatePromptText(EXAMPLE_TTS_DATA, 'https://eduzone.example.com/');
   assert.ok(bridgedPrompt.includes('https://eduzone.example.com/api/tts'));
+  assert.ok(bridgedPrompt.includes('Fredoka'));
+  assert.ok(bridgedPrompt.includes('Nunito'));
+  assert.ok(bridgedPrompt.includes('PASTEL'));
+  assert.ok(bridgedPrompt.includes("voice default `Puck`"));
+  assert.ok(bridgedPrompt.includes("`styleKey: 'storyteller'`"));
   assert.equal(bridgedPrompt.includes('https://esm.sh/three@0.187.0'), false);
 });
 

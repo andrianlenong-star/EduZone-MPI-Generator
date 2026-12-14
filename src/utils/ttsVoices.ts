@@ -90,14 +90,14 @@ export const VOICE_PERSONAS: VoicePersona[] = [
 export const NARRATION_STYLES: NarrationStyleOption[] = [
   {
     key: 'studio_narrator',
-    label: 'Guru SD Ramah & Hangat (Default Natural)',
+    label: 'Guru SD Ramah & Hangat',
     description: 'Intonasi manusiawi, jeda napas halus di koma/titik, tidak datar.',
     instruction:
       'Speak as a warm, caring Indonesian elementary school teacher in a studio booth: use gentle conversational cadence, natural breathing pauses at commas and periods, warm smiling tone, and varied pitch inflection so it never sounds robotic or flat.',
   },
   {
     key: 'storyteller',
-    label: 'Pendongeng Anak Ekspresif (Storytelling)',
+    label: 'Pendongeng Anak Ekspresif (Storytelling — Default)',
     description: 'Mengalir lembut, penuh penghayatan cerita untuk siswa SD.',
     instruction:
       'Speak like an expressive Indonesian educational storyteller reading to primary students, bringing characters and ideas to life with gentle pitch rises, comforting warmth, and natural storytelling pauses.',
@@ -146,6 +146,8 @@ const EXPRESSION_MAP = new Map<string, ExpressionLevelOption>(
 
 export const TTS_DEFAULT_MODEL: FreeTierTtsModel = 'gemini-3.8-flash-lite-tts';
 export const TTS_ALT_MODEL: FreeTierTtsModel = 'gemini-3.8-flash-tts';
+export const TTS_DEFAULT_VOICE: TTSVoiceName = 'Puck';
+export const TTS_DEFAULT_STYLE: TTSStyleKey = 'storyteller';
 export const TTS_PROMPT_VERSION = 'v2.2-natural-guru';
 
 export interface ValidatedTtsRequest {
@@ -276,15 +278,15 @@ export function validateTtsRequestBody(raw: unknown): {
     };
   }
 
-  const rawVoice = typeof body.voiceName === 'string' ? body.voiceName : 'Kore';
+  const rawVoice = typeof body.voiceName === 'string' ? body.voiceName : TTS_DEFAULT_VOICE;
   const voiceName: TTSVoiceName = VALID_VOICE_NAMES.has(rawVoice)
     ? (rawVoice as TTSVoiceName)
-    : 'Kore';
+    : TTS_DEFAULT_VOICE;
 
-  const rawStyle = typeof body.styleKey === 'string' ? body.styleKey : 'studio_narrator';
+  const rawStyle = typeof body.styleKey === 'string' ? body.styleKey : TTS_DEFAULT_STYLE;
   const styleKey: TTSStyleKey = STYLE_MAP.has(rawStyle)
     ? (rawStyle as TTSStyleKey)
-    : 'studio_narrator';
+    : TTS_DEFAULT_STYLE;
 
   const rawExpression =
     typeof body.expressionLevel === 'string' ? body.expressionLevel : 'natural';
