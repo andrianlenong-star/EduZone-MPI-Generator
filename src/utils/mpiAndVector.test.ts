@@ -232,7 +232,7 @@ test('mpiServer generates full lesson & vector scenes in 1 call, caches 24h, enf
     assert.equal(lesson.concepts.length, 3);
     assert.ok(buildFullLessonNarration(lesson).includes('Mengenal Pecahan'));
 
-    // Standalone HTML export embeds SVG, dual Offline/Online 3D PixarArt mode, Studio AI Bridge & 7 audio controls cleanly
+    // Standalone HTML export embeds clean SVG, Studio AI Bridge & 7 audio controls without 3D stage or audio visualizer
     const html = buildMpiStandaloneHtml(
       lesson,
       { c1: '<svg><circle /></svg>' },
@@ -242,7 +242,6 @@ test('mpiServer generates full lesson & vector scenes in 1 call, caches 24h, enf
     );
     assert.ok(html.includes('Mengenal Pecahan'));
     assert.ok(html.includes('<svg><circle /></svg>'));
-    assert.ok(html.includes('poster-img poster-animated'));
     assert.ok(html.includes('playMpiAudio()'));
     assert.ok(html.includes('pauseMpiAudio()'));
     assert.ok(html.includes('resumeMpiAudio()'));
@@ -254,13 +253,13 @@ test('mpiServer generates full lesson & vector scenes in 1 call, caches 24h, enf
     assert.ok(html.includes('setMpiRate(1.5)'));
     assert.ok(html.includes('audio-seek'));
     assert.ok(html.includes('audio-vol'));
-    assert.ok(html.includes('bootInteractive3D'));
-    assert.ok(html.includes('https://esm.sh/three@0.187.0'));
-    assert.ok(html.includes('RoomEnvironment.js'));
-    assert.ok(html.includes('OrbitControls.js'));
     assert.ok(html.includes('mpi-bridge-panel'));
     assert.ok(html.includes('https://eduzone.example.com'));
-    assert.ok(html.includes('performance.now()'));
+    assert.equal(html.includes('interactive-3d-stage'), false);
+    assert.equal(html.includes('bootInteractive3D'), false);
+    assert.equal(html.includes('https://esm.sh/three@0.187.0'), false);
+    assert.equal(html.includes('RoomEnvironment.js'), false);
+    assert.equal(html.includes('OrbitControls.js'), false);
     assert.equal(html.includes('THREE.Clock'), false);
     assert.equal(/(budi|dino|sari|kiki|raka|lobi)/i.test(html), false);
 

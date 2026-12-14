@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type PromptInput,
   isCambridgeSelection,
@@ -50,12 +50,9 @@ import {
   inspectAudioBlobForBrowser,
   splitTextIntoTtsChunks,
 } from '../utils/ttsAudioUtils.ts';
-import { buildScene3dSpecFromConcept } from '../utils/scene3dSpec.ts';
 import VectorIllustrationRenderer from './VectorIllustrationRenderer.tsx';
 import TtsDiagnosticsPanel from './TtsDiagnosticsPanel.tsx';
 import TtsAudioPlayer, { type TtsScopeMode } from './TtsAudioPlayer.tsx';
-
-const LazyScene3DRenderer = React.lazy(() => import('./Scene3DRenderer.tsx'));
 
 interface MpiMonitorSnapshot {
   model: string;
@@ -211,8 +208,6 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   });
 
   const [activeConceptIdx, setActiveConceptIdx] = useState<number>(0);
-  const [visualMode, setVisualMode] = useState<'3d' | 'svg'>('3d');
-  const [webglFallbackNotice, setWebglFallbackNotice] = useState<string | null>(null);
   const [simValue, setSimValue] = useState<number>(lesson.simulation.initialValue ?? 50);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
 
@@ -220,7 +215,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   const [isGeneratingMpi, setIsGeneratingMpi] = useState<boolean>(false);
   const [mpiError, setMpiError] = useState<string | null>(null);
   const [mpiStatus, setMpiStatus] = useState<string>(
-    'Siap menyusun materi MPI + 3 adegan animasi 3D EduZone + audio Gemini Neural (Free Tier Resmi).',
+    'Siap menyusun materi MPI + diagram konsep + audio Gemini Neural (Free Tier Resmi).',
   );
   const [isRefreshingVector, setIsRefreshingVector] = useState<boolean>(false);
   const [showAuditDetails, setShowAuditDetails] = useState<boolean>(false);
@@ -264,7 +259,6 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const svgMarkupMapRef = useRef<Record<string, string>>({});
-  const posterMapRef = useRef<Record<string, string>>({});
   const audioBlobUrlRef = useRef<string | null>(null);
   const cachedAudioBlobRef = useRef<Blob | null>(null);
   const cachedAudioKeyRef = useRef<string | null>(null);
@@ -294,7 +288,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     setMpiError(null);
     setMpiStatus(
       cached
-        ? `Materi MPI (${cached.generatedByModel}) & 3 adegan animasi 3D PixarArt dimuat dari cache lokal (0 panggilan API).`
+        ? `Materi MPI (${cached.generatedByModel}) & diagram konsep dimuat dari cache lokal (0 panggilan API).`
         : `Menampilkan kerangka lokal siap pakai. Klik "Buat MPI Otomatis (Free Tier)" untuk mengisi materi dengan ${textModel}.`,
     );
   }, [lessonStorageKey, currentCacheKey, textModel, props.topic, subjectLabel, phaseLabel]);
@@ -461,7 +455,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
     setIsGeneratingMpi(true);
     setMpiError(null);
     setMpiStatus(
-      `Menghubungi Gemini Free Tier (${textModel}) untuk menyusun materi + 3 adegan animasi 3D PixarArt...`,
+      `Menghubungi Gemini Free Tier (${textModel}) untuk menyusun materi & diagram konsep...`,
     );
 
     try {
@@ -512,8 +506,8 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
       stopAllAudio('Materi MPI diperbarui. Klik Putar Narasi MPI.');
       setMpiStatus(
         data.cached
-          ? 'Materi MPI & 3 adegan animasi 3D PixarArt dimuat dari cache server (0 panggilan API baru).'
-          : `Berhasil! Materi MPI, 3 adegan animasi 3D PixarArt, simulasi, dan kuis dibuat dengan ${textModel} (Free Tier).`,
+          ? 'Materi MPI & diagram konsep dimuat dari cache server (0 panggilan API baru).'
+          : `Berhasil! Materi MPI, diagram konsep, simulasi, dan kuis dibuat dengan ${textModel} (Free Tier).`,
       );
     } catch (err) {
       const msg =
@@ -1239,7 +1233,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
         lesson,
         svgMarkupMapRef.current,
         embeddedDataUrl,
-        posterMapRef.current,
+        undefined,
         origin,
       );
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -1251,7 +1245,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
       URL.revokeObjectURL(url);
       setMpiStatus(
         embeddedDataUrl
-          ? 'File HTML MPI berhasil diunduh lengkap dengan audio Studio AI Gemini Neural & poster 3D PixarArt!'
+          ? 'File HTML MPI berhasil diunduh lengkap dengan audio Studio AI Gemini Neural & diagram konsep!'
           : 'File HTML MPI diunduh (Mode Online Bridge Studio AI aktif saat terhubung internet).',
       );
     } finally {
@@ -1260,18 +1254,6 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
   };
 
   const activeConcept = lesson.concepts[activeConceptIdx] || lesson.concepts[0];
-  const activeScene3dSpec = useMemo(() => {
-    if (!activeConcept) return null;
-    return buildScene3dSpecFromConcept({
-      title: activeConcept.heading,
-      subtitle: activeConcept.visualFocus,
-      sceneHint: activeConcept.sceneHint,
-      topic: lesson.title || props.topic || 'Pembelajaran Interaktif',
-      subject: lesson.subjectLabel,
-      conceptIndex: activeConceptIdx,
-      vectorScene: activeConcept.vectorScene,
-    });
-  }, [activeConcept, activeConceptIdx, lesson.title, lesson.subjectLabel, props.topic]);
 
   const currentOutcome = useMemo(() => {
     let matched = lesson.simulation.outcomes[0];
@@ -1299,7 +1281,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             MPI Canvas Langsung (Free Tier Resmi)
           </h2>
           <p className="text-xs text-gray-600 mt-1">
-            Materi teks (<code className="font-semibold">{textModel}</code>), audio biner IndexedDB (<code className="font-semibold">{ttsModel}</code>), &amp; <strong>EduZone 3D Animated Engine</strong> (Three.js PBR) — tanpa API berbayar.
+            Materi teks (<code className="font-semibold">{textModel}</code>), audio biner IndexedDB (<code className="font-semibold">{ttsModel}</code>), &amp; diagram konsep SVG — tanpa API berbayar.
           </p>
         </div>
 
@@ -1424,7 +1406,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
             {ttsMonitor?.googleQuotaState === 'exhausted'
               ? 'Kuota Gemini Neural TTS sedang habis sementara (429).'
               : ''}{' '}
-            Materi tersimpan, audio IndexedDB, dan EduZone 3D Animated Engine tetap dapat berjalan tanpa biaya.
+            Materi tersimpan dan audio IndexedDB tetap dapat berjalan tanpa biaya.
           </div>
         )}
 
@@ -1641,7 +1623,7 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
           </p>
         </div>
 
-        {/* Concept Tabs + EduZone 3D Animated Illustration Engine (Default) / SVG Diagram Toggle */}
+        {/* Concept Tabs + Clean Educational SVG Diagram */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -1661,91 +1643,28 @@ export default function MpiCanvasStudio(props: MpiCanvasStudioProps) {
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-300 text-xs">
-                <button
-                  type="button"
-                  data-testid="visual-mode-3d"
-                  onClick={() => setVisualMode('3d')}
-                  className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
-                    visualMode === '3d'
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-700 hover:text-slate-900'
-                  }`}
-                >
-                  Animasi 3D (Default)
-                </button>
-                <button
-                  type="button"
-                  data-testid="visual-mode-svg"
-                  onClick={() => setVisualMode('svg')}
-                  className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
-                    visualMode === 'svg'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 hover:text-slate-900'
-                  }`}
-                >
-                  Diagram SVG
-                </button>
-              </div>
-
-              {visualMode === 'svg' && (
-                <button
-                  type="button"
-                  onClick={handleRefreshConceptVector}
-                  disabled={isRefreshingVector}
-                  className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
-                >
-                  <i
-                    className={`fa-solid ${isRefreshingVector ? 'fa-spinner fa-spin' : 'fa-paintbrush'}`}
-                    aria-hidden="true"
-                  ></i>
-                  {isRefreshingVector ? 'Memperbarui...' : 'Perbarui Ilustrasi Vektor'}
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={handleRefreshConceptVector}
+              disabled={isRefreshingVector}
+              className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+            >
+              <i
+                className={`fa-solid ${isRefreshingVector ? 'fa-spinner fa-spin' : 'fa-paintbrush'}`}
+                aria-hidden="true"
+              ></i>
+              {isRefreshingVector ? 'Memperbarui...' : 'Perbarui Diagram'}
+            </button>
           </div>
-
-          {webglFallbackNotice && (
-            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
-              {webglFallbackNotice}
-            </div>
-          )}
 
           {activeConcept && (
             <div className="space-y-3">
-              {visualMode === '3d' && activeScene3dSpec ? (
-                <Suspense
-                  fallback={
-                    <div className="h-[320px] rounded-xl border border-slate-200 bg-sky-50 flex flex-col items-center justify-center gap-2 text-xs text-slate-600">
-                      <i className="fa-solid fa-cubes fa-spin text-indigo-600 text-lg" aria-hidden="true"></i>
-                      <span>Memuat Adegan Animasi 3D EduZone...</span>
-                    </div>
-                  }
-                >
-                  <LazyScene3DRenderer
-                    spec={activeScene3dSpec}
-                    conceptId={activeConcept.id}
-                    isSpeaking={audioState === 'playing'}
-                    onPosterReady={(cid, dataUrl) => {
-                      posterMapRef.current[cid] = dataUrl;
-                    }}
-                    onWebglUnavailable={() => {
-                      setWebglFallbackNotice(
-                        'WebGL tidak tersedia di perangkat ini — otomatis beralih ke mode Diagram Vektor SVG.',
-                      );
-                      setVisualMode('svg');
-                    }}
-                  />
-                </Suspense>
-              ) : (
-                <VectorIllustrationRenderer
-                  scene={activeConcept.vectorScene}
-                  onSvgMarkupReady={(markup) => {
-                    svgMarkupMapRef.current[activeConcept.id] = markup;
-                  }}
-                />
-              )}
+              <VectorIllustrationRenderer
+                scene={activeConcept.vectorScene}
+                onSvgMarkupReady={(markup) => {
+                  svgMarkupMapRef.current[activeConcept.id] = markup;
+                }}
+              />
 
               <div
                 onClick={() =>

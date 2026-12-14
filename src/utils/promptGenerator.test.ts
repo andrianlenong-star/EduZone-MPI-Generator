@@ -43,7 +43,7 @@ test('generatePromptText places DIRECT_EXECUTION_HEADER at the very top for all 
     assert.ok(prompt.includes('Refleksi'));
     assert.ok(prompt.includes('HANYA JIKA RELEVAN'));
     assert.ok(prompt.includes('VALIDASI PASCA-BUILD & LAPORAN AKHIR SINGKAT'));
-    assert.ok(prompt.includes('Status build, Jumlah modul, Fitur yang berfungsi, Status 3D, Status TTS, Status kuis, Status simulasi'));
+    assert.ok(prompt.includes('Status build, Jumlah modul, Fitur yang berfungsi, Status visual, Status TTS, Status kuis, Status simulasi'));
   }
 });
 
@@ -52,12 +52,12 @@ test('generatePromptText generates valid Direct Execution prompt with EXAMPLE_DA
   assert.ok(prompt.includes('Senior AI Application Builder'));
   assert.ok(prompt.includes('Kurikulum Merdeka di Indonesia'));
   assert.ok(prompt.includes('🔹 Topik Materi: Konsep Dasar Tata Surya (Planet-planet dan Karakteristiknya)'));
-  assert.ok(prompt.includes('[MODE EKSEKUSI LANGSUNG: APLIKASI WEB MPI INTERAKTIF LENGKAP (100% FREE TIER & 3D ANIMATED)]'));
+  assert.ok(prompt.includes('[MODE EKSEKUSI LANGSUNG: APLIKASI WEB MPI INTERAKTIF LENGKAP (100% FREE TIER & TAMPILAN BERSIH)]'));
 });
 
 test('generatePromptText handles tts_feature direct execution instructions', () => {
   const prompt = generatePromptText(EXAMPLE_TTS_DATA);
-  assert.ok(prompt.includes('[MODE EKSEKUSI LANGSUNG: APLIKASI MPI LENGKAP + FITUR TTS GEMINI NEURAL FREE TIER & EDUZONE 3D ENGINE]'));
+  assert.ok(prompt.includes('[MODE EKSEKUSI LANGSUNG: APLIKASI MPI LENGKAP + FITUR TTS GEMINI NEURAL FREE TIER & TAMPILAN BERSIH]'));
   assert.ok(prompt.includes('gemini-3.8-flash-lite-tts'));
   assert.ok(prompt.includes('gemini-3.8-flash-tts'));
   assert.ok(prompt.includes('speechMetadata.style'));
@@ -104,29 +104,29 @@ test('generatePromptText adapts framing for all 4 Cambridge International Curric
   }
 });
 
-test('generatePromptText enforces 3D-only EduZone 3D Engine and Free Tier TTS without legacy AI Vector Engine or paid image APIs', () => {
+test('generatePromptText enforces clean MPI layout and Free Tier TTS without 3D stage, audio visualizer, characters, or paid image APIs', () => {
   const ttsPrompt = generatePromptText(EXAMPLE_TTS_DATA);
-  assert.ok(ttsPrompt.includes('EduZone 3D Animated Illustration Engine'));
-  assert.ok(ttsPrompt.includes('DILARANG menggunakan ilustrasi kartun vektor 2D lama'));
-  assert.equal(ttsPrompt.includes('AI Vector Illustration Engine'), false);
-  assert.equal(ttsPrompt.includes('eduzoneVectorEngine'), false);
+  assert.ok(ttsPrompt.includes('TANPA panggung 3D'));
+  assert.ok(ttsPrompt.includes('TANPA visualizer audio'));
+  assert.equal(ttsPrompt.includes('EduZone 3D Animated Illustration Engine'), false);
+  assert.equal(ttsPrompt.includes('eduzone3DEngine'), false);
+  assert.equal(ttsPrompt.includes('eduzone-3d-stage'), false);
   assert.equal(ttsPrompt.includes('/api/illustration'), false);
   assert.equal(ttsPrompt.includes('gemini-3.1-flash-lite-image'), false);
   assert.equal(ttsPrompt.includes('Nano Banana'), false);
   assert.equal(/(budi|dino|sari|kiki|raka|lobi)/i.test(ttsPrompt), false);
 
   const appPrompt = generatePromptText(EXAMPLE_DATA);
-  assert.ok(appPrompt.includes('EduZone 3D Animated Illustration Engine'));
+  assert.ok(appPrompt.includes('TANPA panggung 3D'));
   assert.ok(appPrompt.includes('gemini-3.8-flash-lite-tts'));
-  assert.equal(appPrompt.includes('AI Vector Illustration Engine'), false);
+  assert.equal(appPrompt.includes('EduZone 3D Animated Illustration Engine'), false);
   assert.equal(appPrompt.includes('gemini-3.1-flash-lite-image'), false);
   assert.equal(appPrompt.includes('Nano Banana'), false);
 });
 
-test('getReadyToUseTTSCode defaults to studio_ai Free Tier TTS and 3D-only EduZone 3D Engine without legacy vector code', () => {
+test('getReadyToUseTTSCode defaults to studio_ai Free Tier TTS with clean layout and no 3D stage or audio visualizer', () => {
   const code = getReadyToUseTTSCode();
-  assert.ok(code.includes('MODUL NEURAL AI TTS & EDUZONE 3D ANIMATED ILLUSTRATION ENGINE'));
-  assert.ok(code.includes('EDUZONE 3D ANIMATED ILLUSTRATION ENGINE'));
+  assert.ok(code.includes('MODUL NEURAL AI TTS (100% FREE TIER — TAMPILAN BERSIH)'));
   assert.ok(code.includes('ANDRIAN, S.S.Gr.'));
   assert.ok(code.includes("let engine = 'studio_ai';"));
   assert.ok(code.includes('<option value="studio_ai" selected>'));
@@ -135,15 +135,14 @@ test('getReadyToUseTTSCode defaults to studio_ai Free Tier TTS and 3D-only EduZo
   assert.ok(code.includes("'X-Requested-With': 'XMLHttpRequest'"));
   assert.ok(code.includes('gemini-3.8-flash-lite-tts'));
   assert.ok(code.includes('gemini-3.8-flash-tts'));
-  assert.ok(code.includes('eduzone3DEngine'));
-  assert.ok(code.includes('three.module.js'));
-  assert.ok(code.includes('https://esm.sh/three@0.187.0'));
-  assert.ok(code.includes('OrbitControls.js'));
-  assert.ok(code.includes('RoomEnvironment.js'));
-  assert.ok(code.includes('performance.now()'));
-  assert.equal(code.includes('THREE.Clock'), false);
+  assert.equal(code.includes('eduzone3DEngine'), false);
+  assert.equal(code.includes('eduzone-3d-stage'), false);
+  assert.equal(code.includes('three.module.js'), false);
+  assert.equal(code.includes('https://esm.sh/three@0.187.0'), false);
+  assert.equal(code.includes('OrbitControls'), false);
+  assert.equal(code.includes('RoomEnvironment'), false);
+  assert.equal(code.includes('Visualizer'), false);
   assert.ok(code.includes('tts-bridge-panel'));
-  assert.ok(code.includes('Visualizer'));
   assert.equal(/(budi|dino|sari|kiki|raka|lobi)/i.test(code), false);
   assert.ok(code.includes('eduzoneNeuralTTS.play()'));
   assert.ok(code.includes('eduzoneNeuralTTS.pause()'));
@@ -175,7 +174,6 @@ test('getReadyToUseTTSCode defaults to studio_ai Free Tier TTS and 3D-only EduZo
 
   const bridgedPrompt = generatePromptText(EXAMPLE_TTS_DATA, 'https://eduzone.example.com/');
   assert.ok(bridgedPrompt.includes('https://eduzone.example.com/api/tts'));
-  assert.ok(bridgedPrompt.includes('performance.now()'));
-  assert.ok(bridgedPrompt.includes('JANGAN gunakan `THREE.Clock`'));
+  assert.equal(bridgedPrompt.includes('https://esm.sh/three@0.187.0'), false);
 });
 

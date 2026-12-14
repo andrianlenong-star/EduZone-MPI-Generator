@@ -419,7 +419,7 @@ export default function App() {
                 mediaType: 'module',
                 objective: 'Siswa dapat menjelaskan tahapan evaporasi, kondensasi, presipitasi dan pentingnya hemat air.',
                 tone: 'fun',
-                extra: 'Langsung bangun aplikasi MPI lengkap tanpa proposal: panggung 3D Siklus Air & Visualizer Audio Narator (Three.js, tanpa tokoh karakter), narasi Gemini Neural TTS Free Tier, simulasi 3D relevan, LKPD digital, kuis ber-skor + pembahasan, kesimpulan & refleksi.',
+                extra: 'Langsung bangun aplikasi MPI lengkap bertampilan bersih tanpa proposal: diagram konsep Siklus Air SVG rapi (tanpa panggung 3D, tanpa visualizer audio, tanpa tokoh karakter), narasi Gemini Neural TTS Free Tier, simulasi relevan, LKPD digital, kuis ber-skor + pembahasan, kesimpulan & refleksi.',
               })}
               className="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-medium border border-gray-300 flex items-center gap-1.5 transition-colors cursor-pointer"
             >
@@ -586,12 +586,12 @@ export default function App() {
                 onChange={(e) => setMediaType(e.target.value as MediaType)}
                 className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none bg-white text-gray-800 text-sm font-medium"
               >
-                <option value="tts_feature">⭐ Direct Build MPI: TTS Gemini Neural (Free Tier) + EduZone 3D Engine (Default)</option>
-                <option value="app_game">Direct Build MPI: Web App / Game Interaktif 3D (Three.js + TTS Free Tier)</option>
-                <option value="presentation">Direct Build MPI: Slide Presentasi Interaktif 3D (TTS Free Tier + LKPD)</option>
-                <option value="module">Direct Build MPI: Modul Ajar &amp; LKPD Digital 3D (TTS Free Tier + Kuis)</option>
-                <option value="video_script">Direct Build MPI: Pemutar Cerita &amp; Video Animasi 3D (Narator TTS)</option>
-                <option value="quiz">Direct Build MPI: Asesmen Interaktif + Pembahasan &amp; Refleksi 3D</option>
+                <option value="tts_feature">⭐ Direct Build MPI: TTS Gemini Neural (Free Tier) &amp; Tampilan Bersih (Default)</option>
+                <option value="app_game">Direct Build MPI: Web App / Game Interaktif (TTS Free Tier + Simulasi)</option>
+                <option value="presentation">Direct Build MPI: Slide Presentasi Interaktif (TTS Free Tier + LKPD)</option>
+                <option value="module">Direct Build MPI: Modul Ajar &amp; LKPD Digital (TTS Free Tier + Kuis)</option>
+                <option value="video_script">Direct Build MPI: Pemutar Cerita &amp; Audio-Visual Interaktif (Narator TTS)</option>
+                <option value="quiz">Direct Build MPI: Asesmen Interaktif + Pembahasan &amp; Refleksi</option>
               </select>
             </div>
 
@@ -638,7 +638,7 @@ export default function App() {
                 id="extra"
                 value={extra}
                 onChange={(e) => setExtra(e.target.value)}
-                placeholder="Contoh: Tambahkan 7 tombol audio lengkap, kecepatan 0.75x-1.5x, ilustrasi 3D tematik & visualizer narator."
+                placeholder="Contoh: Tambahkan 7 tombol audio lengkap, kecepatan 0.75x-1.5x, diagram konsep bersih & kuis interaktif."
                 className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-shadow outline-none text-sm"
               />
             </div>
@@ -770,7 +770,7 @@ export default function App() {
               <div className="mt-4 bg-emerald-50 border border-emerald-200 p-3 rounded-lg flex gap-3 text-xs md:text-sm text-emerald-900">
                 <i className="fa-solid fa-shield-halved mt-0.5 shrink-0 text-emerald-700" aria-hidden="true"></i>
                 <p>
-                  <b>Direct MPI Build Mode • 100% Free Tier &amp; 3D Only:</b> Prompt ini memerintahkan Gemini Canvas langsung membangun aplikasi MPI penuh (pembuka, tujuan, apersepsi, materi 3D <strong>EduZone 3D Animated Engine</strong>, narasi <strong>Gemini Neural TTS Free Tier</strong>, simulasi Three.js bila relevan, LKPD digital, kuis &amp; pembahasan, refleksi) tanpa proposal atau API berbayar.
+                  <b>Direct MPI Build Mode • 100% Free Tier &amp; Tampilan Bersih:</b> Prompt ini memerintahkan Gemini Canvas langsung membangun aplikasi MPI penuh (pembuka, tujuan, apersepsi, materi &amp; diagram konsep bersih, narasi <strong>Gemini Neural TTS Free Tier</strong>, simulasi relevan, LKPD digital, kuis &amp; pembahasan, refleksi) tanpa panggung 3D, tanpa visualizer audio, dan tanpa API berbayar.
                 </p>
               </div>
               {isPrivatePreviewOrigin && (
@@ -790,10 +790,10 @@ export default function App() {
               <div className="flex justify-between items-center mb-3">
                 <div>
                   <h2 className="text-lg md:text-xl font-bold text-gray-800 flex items-center gap-2">
-                    <i className="fa-solid fa-code text-indigo-600"></i> Kode Modul TTS Free Tier &amp; EduZone 3D Engine
+                    <i className="fa-solid fa-code text-indigo-600"></i> Kode Modul TTS Free Tier (Tampilan Bersih)
                   </h2>
                   <p className="text-xs text-gray-500 mt-1">
-                    Default aktif: Gemini Neural TTS Free Tier (/api/tts) + EduZone 3D Animated Engine (Three.js PBR + Visualizer Narator), tanpa API berbayar.
+                    Default aktif: Gemini Neural TTS Free Tier (/api/tts) dengan tampilan MPI bersih tanpa panggung 3D maupun visualizer audio.
                   </p>
                 </div>
                 {copiedCode && (
@@ -836,7 +836,7 @@ export default function App() {
                 <ol className="list-decimal list-inside pl-1 space-y-0.5 text-indigo-800">
                   <li>Pasang endpoint Free Tier <code className="bg-indigo-100 px-1 py-0.5 rounded text-indigo-900 font-bold">/api/tts</code> (<code>gemini-3.8-flash-lite-tts</code> / <code>gemini-3.8-flash-tts</code>) dari bagian bawah kode.</li>
                   <li>Tempelkan komponen HTML/JS ke halaman MPI dan beri kelas <code className="bg-indigo-100 px-1 py-0.5 rounded text-indigo-900 font-bold">tts-sentence</code> pada tiap judul atau paragraf materi.</li>
-                  <li><strong>EduZone 3D Animated Engine (Three.js PBR)</strong> merender adegan 3D tematik &amp; visualizer audio secara lokal tanpa tokoh karakter, sementara <strong>Gemini Neural TTS Free Tier</strong> menggerakkan 7 tombol audio pro (0.75x–1.5x) tanpa biaya API gambar.</li>
+                  <li><strong>Gemini Neural TTS Free Tier</strong> langsung menggerakkan 7 tombol audio pro (0.75x–1.5x) &amp; sorotan kalimat otomatis dalam tampilan yang bersih dan bebas distraksi.</li>
                 </ol>
               </div>
             </div>
@@ -847,7 +847,7 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="glass-panel rounded-2xl shadow-xl p-6 min-h-[500px] flex items-center justify-center text-sm text-gray-500">
-                  Memuat MPI Canvas &amp; EduZone 3D Animated Illustration Engine...
+                  Memuat MPI Canvas &amp; Narator Studio AI...
                 </div>
               }
             >
