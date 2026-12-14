@@ -141,7 +141,7 @@ export interface FreeTierAuditReport {
 }
 
 export function buildFreeTierAuditReport(
-  ttsDailyLimit = 8,
+  ttsDailyLimit = 100,
   mpiAndVectorDailyLimit = 15,
 ): FreeTierAuditReport {
   return {
@@ -183,7 +183,7 @@ export function buildFreeTierAuditReport(
         model: 'EduZone 3D Animated Illustration Engine (Three.js + WebGL PBR)',
         tierStatus: 'local_zero_cost',
         billingRequired: false,
-        notes: 'Merender karakter 3D konsisten (Kiki & Raka) & adegan topik interaktif secara lokal dengan 0 biaya API.',
+        notes: 'Merender adegan 3D tematik & visualizer suara narator TTS secara lokal dengan 0 biaya API.',
       },
       {
         capability: 'Renderer Diagram Vektor Cadangan (Mode SVG / Non-WebGL)',

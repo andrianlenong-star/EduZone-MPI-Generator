@@ -37,13 +37,11 @@ test('detect3dScenePreset accurately routes curriculum topics to 3D diorama pres
   );
 });
 
-test('buildScene3dSpecFromConcept keeps Kiki and Raka identities consistent across all topics', () => {
-  const kiki = CHARACTER_IDENTITIES.kiki;
-  const raka = CHARACTER_IDENTITIES.raka;
-  assert.equal(kiki.shirtColor, '#facc15');
-  assert.equal(kiki.accessory, 'ribbon_buns');
-  assert.equal(raka.shirtColor, '#4f46e5');
-  assert.equal(raka.accessory, 'explorer_cap');
+test('buildScene3dSpecFromConcept excludes removed characters and produces character-free 3D scenes across presets', () => {
+  const identityKeys = Object.keys(CHARACTER_IDENTITIES);
+  for (const removed of ['budi', 'dino', 'sari', 'kiki', 'raka', 'kelinci']) {
+    assert.equal(identityKeys.includes(removed), false);
+  }
 
   const water = buildScene3dSpecFromConcept({
     title: 'Tahap Evaporasi',
@@ -62,15 +60,13 @@ test('buildScene3dSpecFromConcept keeps Kiki and Raka identities consistent acro
 
   assert.equal(water.preset, 'water_cycle');
   assert.equal(water.signboardHeadline, '1. Evaporasi');
-  assert.ok(water.characters.some((c) => c.identityId === 'kiki'));
-  assert.ok(water.characters.some((c) => c.identityId === 'raka'));
+  assert.equal(water.characters.length, 0);
 
   assert.equal(eco.preset, 'ecosystems');
-  assert.ok(eco.characters.some((c) => c.identityId === 'kiki'));
-  assert.ok(eco.characters.some((c) => c.identityId === 'kelinci'));
+  assert.equal(eco.characters.length, 0);
 });
 
-test('idiom "buah tangan = oleh-oleh" renders Kiki carrying gift_box toward Raka with meaningful signboard', () => {
+test('idiom "buah tangan = oleh-oleh" renders character-free idiom scene with meaningful signboard', () => {
   const spec = buildScene3dSpecFromConcept({
     title: 'Arti Ungkapan Buah Tangan',
     subtitle: 'Ayah pulang membawa buah tangan untuk keluarga',
@@ -82,11 +78,29 @@ test('idiom "buah tangan = oleh-oleh" renders Kiki carrying gift_box toward Raka
   assert.equal(spec.preset, 'idiom');
   assert.equal(spec.signboardHeadline, 'Buah Tangan');
   assert.ok(spec.signboardSubline.toLowerCase().includes('oleh-oleh'));
-
-  const kikiPlacement = spec.characters.find((c) => c.identityId === 'kiki');
-  const rakaPlacement = spec.characters.find((c) => c.identityId === 'raka');
-  assert.equal(kikiPlacement?.pose, 'carry_gift');
-  assert.equal(kikiPlacement?.heldProp, 'gift_box');
-  assert.equal(rakaPlacement?.pose, 'receive_happy');
+  assert.equal(spec.characters.length, 0);
   assert.equal(spec.cameras.length, 3);
 });
+
+test('general classroom & TTS topics route to classroom preset without characters', () => {
+  assert.equal(
+    detect3dScenePreset('Fitur Text-to-Speech (TTS) Interaktif', 'Umum / Teknologi'),
+    'classroom',
+  );
+  assert.equal(
+    detect3dScenePreset('Pendidikan Pancasila Gotong Royong', 'PPKN'),
+    'classroom',
+  );
+
+  const classroomSpec = buildScene3dSpecFromConcept({
+    title: 'Membaca Teks Eksplanasi',
+    subtitle: 'Belajar aktif di kelas bersama narator audio Studio AI EduZone',
+    topic: 'Membaca Teks Eksplanasi di Kelas',
+    subject: 'Bahasa Indonesia',
+    conceptIndex: 0,
+  });
+
+  assert.equal(classroomSpec.preset, 'classroom');
+  assert.equal(classroomSpec.characters.length, 0);
+});
+

@@ -61,7 +61,7 @@ export interface VectorPalette {
 
 export interface VectorCharacterSpec {
   name: string;
-  role: 'kiki' | 'raka';
+  role: string;
   pose: 'pointing' | 'observing' | 'exploring' | 'celebrating';
   x: number;
   y: number;
@@ -267,35 +267,7 @@ export function sanitizeVectorSceneSpec(
     sanitizeLabel(fallbackMeta?.subtitle, 96) ||
     'Visualisasi edukatif interaktif untuk siswa';
 
-  const rawChars = Array.isArray(obj.characters) ? obj.characters : [];
-  const characters: VectorCharacterSpec[] = rawChars
-    .slice(0, 2)
-    .map((c, idx): VectorCharacterSpec => {
-      const ch = c && typeof c === 'object' ? (c as Record<string, unknown>) : {};
-      const role = ch.role === 'raka' ? 'raka' : idx === 1 ? 'raka' : 'kiki';
-      const validPoses = ['pointing', 'observing', 'exploring', 'celebrating'] as const;
-      const pose = validPoses.includes(ch.pose as (typeof validPoses)[number])
-        ? (ch.pose as VectorCharacterSpec['pose'])
-        : 'pointing';
-      return {
-        name: sanitizeLabel(ch.name, 20) || (role === 'kiki' ? 'Kiki' : 'Raka'),
-        role,
-        pose,
-        x: clamp(ch.x, 8, 92, idx === 0 ? 18 : 82),
-        y: clamp(ch.y, 48, 86, 76),
-        speechBubble: sanitizeLabel(ch.speechBubble, 52) || undefined,
-      };
-    });
-
-  if (characters.length === 0) {
-    characters.push({
-      name: 'Kiki',
-      role: 'kiki',
-      pose: 'exploring',
-      x: 18,
-      y: 76,
-    });
-  }
+  const characters: VectorCharacterSpec[] = [];
 
   const rawElements = Array.isArray(obj.elements) ? obj.elements : [];
   const elements: VectorElementSpec[] = rawElements
@@ -379,9 +351,7 @@ export function buildDeterministicVectorScene(params: {
       theme,
       composition: 'cycle_diagram',
       palette,
-      characters: [
-        { name: 'Kiki', role: 'kiki', pose: 'observing', x: 15, y: 76, speechBubble: 'Lihat uap air naik!' },
-      ],
+      characters: [],
       elements: [
         { kind: 'sun', x: 14, y: 28, scale: 1.0, color: '#facc15', label: 'Panas Matahari' },
         { kind: 'water_wave', x: 34, y: 80, scale: 1.2, color: '#0284c7', label: 'Laut / Sungai' },
@@ -405,9 +375,7 @@ export function buildDeterministicVectorScene(params: {
       theme,
       composition: variant === 1 ? 'step_sequence' : 'layered_scene',
       palette,
-      characters: [
-        { name: 'Raka', role: 'raka', pose: 'exploring', x: 14, y: 78, speechBubble: 'Ayo urutkan planet!' },
-      ],
+      characters: [],
       elements: [
         { kind: 'sun', x: 24, y: 46, scale: 1.35, color: '#fbbf24', label: 'Matahari' },
         { kind: 'orbit', x: 24, y: 46, scale: 1.4, color: '#818cf8' },
@@ -430,10 +398,7 @@ export function buildDeterministicVectorScene(params: {
       theme,
       composition: 'split_comparison',
       palette,
-      characters: [
-        { name: 'Kiki', role: 'kiki', pose: 'pointing', x: 16, y: 76, speechBubble: '3 dari 4 bagian!' },
-        { name: 'Raka', role: 'raka', pose: 'celebrating', x: 85, y: 76 },
-      ],
+      characters: [],
       elements: [
         { kind: 'fraction_pie', x: 38, y: 46, scale: 1.25, color: '#4f46e5', label: 'Lingkaran 3/4', detail: '3/4' },
         { kind: 'fraction_bar', x: 66, y: 42, scale: 1.15, color: '#f97316', label: 'Batang 3/4', detail: '3/4' },
@@ -451,19 +416,17 @@ export function buildDeterministicVectorScene(params: {
       title: params.title,
       subtitle: params.subtitle || 'Produsen, Konsumen, dan Keseimbangan Ekosistem',
       theme,
-      composition: variant === 2 ? 'cycle_diagram' : 'character_discovery',
+      composition: variant === 2 ? 'cycle_diagram' : 'layered_scene',
       palette,
-      characters: [
-        { name: 'Kiki', role: 'kiki', pose: 'observing', x: 16, y: 76, speechBubble: 'Daun membuat energi!' },
-      ],
+      characters: [],
       elements: [
         { kind: 'sun', x: 20, y: 20, scale: 1.05, color: '#facc15', label: 'Cahaya' },
         { kind: 'tree', x: 38, y: 64, scale: 1.2, color: '#16a34a', label: 'Produsen' },
         { kind: 'leaf', x: 46, y: 42, scale: 0.9, color: '#22c55e', label: 'Fotosintesis' },
         { kind: 'arrow_flow', x: 56, y: 66, scale: 0.9, color: '#f59e0b', rotation: 0 },
-        { kind: 'rabbit', x: 68, y: 70, scale: 1.05, color: '#f97316', label: 'Herbivora' },
+        { kind: 'bird', x: 68, y: 66, scale: 1.05, color: '#f97316', label: 'Konsumen I' },
         { kind: 'flower', x: 82, y: 74, scale: 0.85, color: '#ec4899' },
-        { kind: 'bird', x: 76, y: 26, scale: 0.9, color: '#0ea5e9', label: 'Konsumen' },
+        { kind: 'concept_node', x: 76, y: 26, scale: 0.95, color: '#0ea5e9', label: 'Keseimbangan' },
       ],
       annotations: [
         { text: 'Energi mengalir dari tumbuhan ke hewan', x: 54, y: 18 },
@@ -477,10 +440,7 @@ export function buildDeterministicVectorScene(params: {
     theme,
     composition: 'experiment_bench',
     palette,
-    characters: [
-      { name: 'Kiki', role: 'kiki', pose: 'exploring', x: 14, y: 76, speechBubble: 'Ayo amati bersama!' },
-      { name: 'Raka', role: 'raka', pose: 'pointing', x: 86, y: 76 },
-    ],
+    characters: [],
     elements: [
       { kind: 'school_board', x: 50, y: 43, scale: 1.08, color: palette.accent, label: params.title.slice(0, 28) },
       { kind: 'magnifying_glass', x: 39, y: 65, scale: 0.96, color: palette.highlight, label: 'Amati' },

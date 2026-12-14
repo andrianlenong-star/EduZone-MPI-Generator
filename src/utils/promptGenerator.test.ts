@@ -113,6 +113,7 @@ test('generatePromptText enforces 3D-only EduZone 3D Engine and Free Tier TTS wi
   assert.equal(ttsPrompt.includes('/api/illustration'), false);
   assert.equal(ttsPrompt.includes('gemini-3.1-flash-lite-image'), false);
   assert.equal(ttsPrompt.includes('Nano Banana'), false);
+  assert.equal(/(budi|dino|sari|kiki|raka|lobi)/i.test(ttsPrompt), false);
 
   const appPrompt = generatePromptText(EXAMPLE_DATA);
   assert.ok(appPrompt.includes('EduZone 3D Animated Illustration Engine'));
@@ -142,7 +143,8 @@ test('getReadyToUseTTSCode defaults to studio_ai Free Tier TTS and 3D-only EduZo
   assert.ok(code.includes('performance.now()'));
   assert.equal(code.includes('THREE.Clock'), false);
   assert.ok(code.includes('tts-bridge-panel'));
-  assert.ok(code.includes('Lobi'));
+  assert.ok(code.includes('Visualizer'));
+  assert.equal(/(budi|dino|sari|kiki|raka|lobi)/i.test(code), false);
   assert.ok(code.includes('eduzoneNeuralTTS.play()'));
   assert.ok(code.includes('eduzoneNeuralTTS.pause()'));
   assert.ok(code.includes('eduzoneNeuralTTS.resume()'));

@@ -21,7 +21,7 @@ export function applyCorsHeaders(
   );
   res.setHeader(
     'Access-Control-Expose-Headers',
-    'Content-Type, X-EduZone-Cached, X-EduZone-Deduplicated, X-EduZone-Model, X-EduZone-Monitor, X-EduZone-Tts-Diag',
+    'Content-Type, Content-Length, X-EduZone-Cached, X-EduZone-Deduplicated, X-EduZone-Model, X-EduZone-Monitor, X-EduZone-Tts-Diag',
   );
   res.setHeader('Access-Control-Max-Age', '86400');
 }

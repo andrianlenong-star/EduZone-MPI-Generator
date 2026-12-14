@@ -122,8 +122,7 @@ test('VectorIllustration sanitizes XSS/out-of-bounds coordinates and detects sub
 
   assert.equal(sanitized.title.includes('<script>'), false);
   assert.ok(sanitized.palette.skyTop.startsWith('#'));
-  assert.equal(sanitized.characters[0].x, 8);
-  assert.equal(sanitized.characters[0].y, 86);
+  assert.equal(sanitized.characters.length, 0);
   assert.equal(sanitized.elements[0].x, 94);
   assert.equal(sanitized.elements[0].y, 12);
   assert.equal(sanitized.elements[0].scale, 1.8);
@@ -134,6 +133,7 @@ test('VectorIllustration sanitizes XSS/out-of-bounds coordinates and detects sub
     topic: 'Siklus Air',
   });
   assert.equal(deterministic.theme, 'water_cycle');
+  assert.equal(deterministic.characters.length, 0);
   assert.ok(deterministic.elements.length >= 4);
 });
 
@@ -262,6 +262,7 @@ test('mpiServer generates full lesson & vector scenes in 1 call, caches 24h, enf
     assert.ok(html.includes('https://eduzone.example.com'));
     assert.ok(html.includes('performance.now()'));
     assert.equal(html.includes('THREE.Clock'), false);
+    assert.equal(/(budi|dino|sari|kiki|raka|lobi)/i.test(html), false);
 
     // 3. Second identical call hits 24h server cache (0 new calls)
     const res2 = await generateMpiLesson(

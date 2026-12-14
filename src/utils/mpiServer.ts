@@ -384,16 +384,11 @@ const VECTOR_SCENE_SCHEMA: Schema = {
         type: Type.OBJECT,
         properties: {
           name: { type: Type.STRING },
-          role: { type: Type.STRING, enum: ['kiki', 'raka'] },
-          pose: {
-            type: Type.STRING,
-            enum: ['pointing', 'observing', 'exploring', 'celebrating'],
-          },
+          role: { type: Type.STRING },
+          pose: { type: Type.STRING },
           x: { type: Type.NUMBER },
           y: { type: Type.NUMBER },
-          speechBubble: { type: Type.STRING },
         },
-        required: ['name', 'role', 'pose', 'x', 'y'],
       },
     },
     elements: {
@@ -1004,7 +999,7 @@ export async function generateMpiLesson(
         `- Aturan Bahasa: ${languageRule}`,
         `- Aturan Ilustrasi Vektor (WAJIB 3 konsep dengan komposisi BERBEDA):`,
         `  Setiap konsep memiliki 'vectorScene' terstruktur yang merangkai elemen dari daftar yang diizinkan (theme disarankan: '${suggestedTheme}').`,
-        `  Gunakan karakter konsisten 'Kiki' (role: 'kiki') dan/atau 'Raka' (role: 'raka'), koordinat x (10..90), y (15..85), komposisi bervariasi ('split_comparison', 'cycle_diagram', 'character_discovery', 'layered_scene', 'experiment_bench', 'step_sequence'), warna hex cerah, dan label singkat ramah siswa SD.`,
+        `  Gunakan elemen visual tematik murni tanpa tokoh karakter manusia maupun hewan maskot (biarkan characters: []), koordinat x (10..90), y (15..85), komposisi bervariasi ('split_comparison', 'cycle_diagram', 'layered_scene', 'experiment_bench', 'step_sequence'), warna hex cerah, dan label singkat ramah siswa SD.`,
         `  Untuk pecahan matematika, gunakan kind 'fraction_pie' atau 'fraction_bar' dengan detail seperti '3/4' atau '1/2'.`,
         `- Aturan Simulasi: 3 tingkat threshold (0, 40, 75) dengan dampak jelas.`,
         `- Aturan Kuis: 3 soal pilihan ganda (3 opsi per soal) beserta umpan balik benar dan salah yang mendidik.`,
@@ -1302,7 +1297,7 @@ export async function generateVectorIllustration(
         `- Mata Pelajaran: ${subject}`,
         `- Target Siswa: ${audience}`,
         `- Tema disarankan: ${suggestedTheme}`,
-        `- Sertakan 1-2 karakter SD konsisten ('kiki' / 'raka'), 4-8 elemen edukasi yang saling berhubungan (x: 10..90, y: 15..85), komposisi visual bervariasi, warna hex harmonis, serta 2-3 anotasi penjelas singkat.`,
+        `- Sertakan 4-8 elemen edukasi yang saling berhubungan (x: 10..90, y: 15..85), komposisi visual bervariasi, warna hex harmonis, serta 2-3 anotasi penjelas singkat tanpa tokoh karakter manusia/maskot (biarkan characters: []).`,
       ].join('\n');
 
       const response = await generateJsonWithSingleTransientRetry(activeClient, {
@@ -1432,7 +1427,7 @@ export function getFullFreeTierAuditReport(
   mpiDailyLimit?: number,
 ): FreeTierAuditReport {
   return buildFreeTierAuditReport(
-    ttsDailyLimit ?? 8,
+    ttsDailyLimit ?? 100,
     mpiDailyLimit ?? DEFAULT_MPI_DAILY_LIMIT,
   );
 }

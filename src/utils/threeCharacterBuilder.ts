@@ -29,7 +29,7 @@ export interface AnimatedCharacterHandle {
   baseY: number;
   phaseOffset: number;
   pose: CharacterPose;
-  species: 'human' | 'animal';
+  species: 'animal';
 }
 
 function buildHeldPropMesh(prop: CharacterHeldProp): THREE.Group | null {
@@ -146,25 +146,51 @@ function buildHeldPropMesh(prop: CharacterHeldProp): THREE.Group | null {
   return null;
 }
 
-function createExpressiveMouthGroup(): THREE.Group {
+function createExpressiveMouthGroup(withTeeth = true): THREE.Group {
   const mouthGroup = new THREE.Group();
   mouthGroup.name = 'mouthGroup';
 
   // Inner mouth cavity for lip-sync animation
   const cavity = new THREE.Mesh(
-    new THREE.SphereGeometry(0.052, 14, 12),
-    new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.55 }),
+    new THREE.SphereGeometry(0.06, 16, 12),
+    new THREE.MeshStandardMaterial({ color: '#4c0519', roughness: 0.65 }),
   );
-  cavity.scale.set(1.25, 0.32, 0.45);
+  cavity.scale.set(1.36, 0.48, 0.34);
   mouthGroup.add(cavity);
+
+  // Subtle warm tongue tucked low inside mouth
+  const tongue = new THREE.Mesh(
+    new THREE.SphereGeometry(0.028, 12, 10),
+    new THREE.MeshStandardMaterial({ color: '#e11d48', roughness: 0.55 }),
+  );
+  tongue.scale.set(1.2, 0.36, 0.4);
+  tongue.position.set(0, -0.02, 0.01);
+  mouthGroup.add(tongue);
+
+  // Crisp Pixar-style curved upper teeth row
+  if (withTeeth) {
+    const teethMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffffff',
+      roughness: 0.16,
+      clearcoat: 0.65,
+    });
+    const teethArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.048, 0.011, 8, 16, Math.PI * 0.72),
+      teethMat,
+    );
+    teethArc.rotation.z = Math.PI * 1.14;
+    teethArc.position.set(0, 0.022, 0.014);
+    teethArc.scale.set(1.16, 0.72, 0.6);
+    mouthGroup.add(teethArc);
+  }
 
   // Warm friendly smile lip rim
   const smile = new THREE.Mesh(
-    new THREE.TorusGeometry(0.066, 0.014, 8, 18, Math.PI * 0.85),
-    new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.42 }),
+    new THREE.TorusGeometry(0.068, 0.009, 8, 18, Math.PI * 0.88),
+    new THREE.MeshStandardMaterial({ color: '#9f1239', roughness: 0.42 }),
   );
-  smile.rotation.z = Math.PI * 1.075;
-  smile.position.z = 0.012;
+  smile.rotation.z = Math.PI * 1.06;
+  smile.position.z = 0.015;
   mouthGroup.add(smile);
 
   return mouthGroup;
@@ -176,7 +202,7 @@ function createCharacterAnimationClips(
   leftArmGroup: THREE.Group,
   torsoObj: THREE.Object3D,
   pose: CharacterPose,
-  species: 'human' | 'animal',
+  species: 'animal',
 ): {
   idleClip: THREE.AnimationClip;
   speakClip: THREE.AnimationClip;
@@ -204,25 +230,10 @@ function createCharacterAnimationClips(
     times,
     [0, 0.08, 0.01, -0.08, 0],
   );
-  const torsoBreathTrack = new THREE.VectorKeyframeTrack(
-    `${torsoObj.name}.scale`,
-    times,
-    [
-      1.06, 1.0, 0.88,
-      1.08, 1.015, 0.90,
-      1.06, 1.0, 0.88,
-      1.075, 1.01, 0.895,
-      1.06, 1.0, 0.88,
-    ],
-  );
 
-  const rightArmDeltaZ =
-    species === 'human' && (pose === 'wave' || pose === 'receive_happy' || pose === 'cheer')
-      ? 0.2
-      : species === 'animal'
-        ? 0.24
-        : 0.09;
-  const rightArmDeltaX = pose === 'present' || pose === 'explore' ? 0.12 : 0.05;
+  const rightArmDeltaZ = 0.24;
+  const rightArmDeltaX =
+    pose === 'present' || pose === 'explore' ? 0.12 : 0.05;
 
   const rightArmZTrack = new THREE.NumberKeyframeTrack(
     `${rightArmGroup.name}.rotation[z]`,
@@ -251,17 +262,14 @@ function createCharacterAnimationClips(
     times,
     [
       baseLeftZ,
-      baseLeftZ - (species === 'animal' ? 0.24 : 0.08),
+      baseLeftZ - 0.24,
       baseLeftZ,
-      baseLeftZ + (species === 'animal' ? 0.18 : 0.06),
+      baseLeftZ + 0.18,
       baseLeftZ,
     ],
   );
 
   const idleTracks: THREE.KeyframeTrack[] = [headZTrack, headYTrack, rightArmZTrack, rightArmXTrack, leftArmZTrack];
-  if (species === 'human') {
-    idleTracks.push(torsoBreathTrack);
-  }
   const idleClip = new THREE.AnimationClip('idleBreathing', 3.2, idleTracks);
 
   // Speaking / explaining clip: lively conversational head nod + welcoming hand emphasis
@@ -288,345 +296,6 @@ function createCharacterAnimationClips(
   ]);
 
   return { idleClip, speakClip };
-}
-
-function buildHumanCharacter(
-  spec: CharacterIdentitySpec,
-  pose: CharacterPose,
-  heldProp: CharacterHeldProp,
-): AnimatedCharacterHandle {
-  const group = new THREE.Group();
-  group.name = `char-${spec.id}`;
-
-  const skinMat = new THREE.MeshPhysicalMaterial({
-    color: spec.skinColor,
-    roughness: 0.56,
-    metalness: 0.02,
-    clearcoat: 0.08,
-    sheen: 0.25,
-  });
-  const cheekMat = new THREE.MeshStandardMaterial({
-    color: spec.cheekColor,
-    roughness: 0.72,
-    transparent: true,
-    opacity: 0.65,
-  });
-  const hairMat = new THREE.MeshStandardMaterial({
-    color: spec.hairColor,
-    roughness: 0.62,
-    metalness: 0.05,
-  });
-  const shirtTex = createFabricWeaveTexture(spec.shirtColor, spec.outfitAccentColor);
-  const shirtMat = new THREE.MeshPhysicalMaterial({
-    map: shirtTex,
-    roughness: 0.78,
-    sheen: 0.4,
-  });
-  const bottomsMat = new THREE.MeshStandardMaterial({
-    color: spec.bottomsColor,
-    roughness: 0.75,
-  });
-  const shoeMat = new THREE.MeshStandardMaterial({
-    color: spec.shoeColor,
-    roughness: 0.45,
-  });
-  const whiteMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.55,
-  });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: spec.outfitAccentColor,
-    roughness: 0.5,
-  });
-
-  const shadowDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(0.48, 24),
-    createContactShadowMaterial(),
-  );
-  shadowDisc.rotation.x = -Math.PI / 2;
-  shadowDisc.position.y = 0.015;
-  group.add(shadowDisc);
-
-  const buildLeg = (side: -1 | 1) => {
-    const legGroup = new THREE.Group();
-    legGroup.name = side === -1 ? 'leftLegGroup' : 'rightLegGroup';
-    legGroup.position.set(side * 0.14, 0.42, 0);
-
-    const pantLeg = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.085, 0.22, 8, 12),
-      bottomsMat,
-    );
-    pantLeg.position.y = -0.1;
-    pantLeg.castShadow = true;
-    legGroup.add(pantLeg);
-
-    const shoe = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.095, 0.12, 8, 12),
-      shoeMat,
-    );
-    shoe.rotation.x = Math.PI / 2;
-    shoe.position.set(0, -0.34, 0.05);
-    shoe.castShadow = true;
-    legGroup.add(shoe);
-
-    const sole = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.04, 0.28),
-      whiteMat,
-    );
-    sole.position.set(0, -0.39, 0.05);
-    legGroup.add(sole);
-
-    return legGroup;
-  };
-  const leftLegGroup = buildLeg(-1);
-  const rightLegGroup = buildLeg(1);
-  group.add(leftLegGroup, rightLegGroup);
-
-  const torso = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.24, 0.34, 12, 18),
-    shirtMat,
-  );
-  torso.name = 'torsoObj';
-  torso.position.y = 0.72;
-  torso.scale.set(1.06, 1.0, 0.88);
-  torso.castShadow = true;
-  group.add(torso);
-
-  const belt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.245, 0.255, 0.14, 18),
-    bottomsMat,
-  );
-  belt.position.y = 0.52;
-  belt.scale.set(1.04, 1.0, 0.88);
-  belt.castShadow = true;
-  group.add(belt);
-
-  const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.15, 0.045, 10, 20),
-    accentMat,
-  );
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 0.96;
-  group.add(collar);
-
-  const buildArm = (side: -1 | 1) => {
-    const armGroup = new THREE.Group();
-    armGroup.name = side === -1 ? 'leftArmGroup' : 'rightArmGroup';
-    armGroup.position.set(side * 0.29, 0.88, 0);
-
-    const sleeve = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.075, 0.24, 8, 12),
-      shirtMat,
-    );
-    sleeve.position.y = -0.14;
-    sleeve.castShadow = true;
-    armGroup.add(sleeve);
-
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 14), skinMat);
-    hand.position.y = -0.32;
-    hand.castShadow = true;
-    armGroup.add(hand);
-
-    return armGroup;
-  };
-  const leftArmGroup = buildArm(-1);
-  const rightArmGroup = buildArm(1);
-
-  if (pose === 'wave' || pose === 'receive_happy' || pose === 'cheer') {
-    rightArmGroup.rotation.z = 2.35;
-    rightArmGroup.rotation.x = -0.35;
-    leftArmGroup.rotation.z = -0.25;
-  } else if (pose === 'carry_gift') {
-    leftArmGroup.rotation.x = -1.15;
-    leftArmGroup.rotation.z = 0.35;
-    rightArmGroup.rotation.x = -1.15;
-    rightArmGroup.rotation.z = -0.35;
-  } else if (pose === 'explore' || pose === 'present') {
-    rightArmGroup.rotation.x = -1.0;
-    rightArmGroup.rotation.z = -0.22;
-    leftArmGroup.rotation.z = -0.18;
-  } else {
-    leftArmGroup.rotation.z = -0.2;
-    rightArmGroup.rotation.z = 0.2;
-  }
-
-  group.add(leftArmGroup, rightArmGroup);
-
-  const propMesh = buildHeldPropMesh(heldProp);
-  if (propMesh) {
-    if (heldProp === 'gift_box') {
-      propMesh.position.set(0, 0.78, 0.44);
-      group.add(propMesh);
-    } else {
-      propMesh.position.set(0, -0.34, 0.14);
-      rightArmGroup.add(propMesh);
-    }
-  }
-
-  const headGroup = new THREE.Group();
-  headGroup.name = 'headGroup';
-  headGroup.position.set(0, 1.24, 0);
-  headGroup.scale.setScalar(spec.headScale);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 28, 24), skinMat);
-  head.scale.set(1.03, 0.98, 0.98);
-  head.castShadow = true;
-  headGroup.add(head);
-
-  const earGeo = new THREE.SphereGeometry(0.075, 14, 14);
-  const leftEar = new THREE.Mesh(earGeo, skinMat);
-  leftEar.position.set(-0.31, -0.02, -0.02);
-  leftEar.scale.set(0.65, 1.0, 0.8);
-  const rightEar = leftEar.clone();
-  rightEar.position.x = 0.31;
-  headGroup.add(leftEar, rightEar);
-
-  const eyeTex = createEyeIrisTexture(spec.eyeColor);
-  const eyeMat = new THREE.MeshPhysicalMaterial({
-    map: eyeTex,
-    roughness: 0.1,
-    clearcoat: 1.0,
-  });
-  const eyeGeo = new THREE.SphereGeometry(0.094, 22, 20);
-  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-  leftEye.position.set(-0.115, 0.028, 0.262);
-  leftEye.rotation.y = -Math.PI / 2;
-
-  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-  rightEye.position.set(0.115, 0.028, 0.262);
-  rightEye.rotation.y = -Math.PI / 2;
-  headGroup.add(leftEye, rightEye);
-
-  // Curved upper eyelid lash arches for expressive Pixar warmth
-  const lashMat = new THREE.MeshStandardMaterial({ color: '#1e1b18', roughness: 0.45 });
-  for (const side of [-1, 1] as const) {
-    const lash = new THREE.Mesh(
-      new THREE.TorusGeometry(0.088, 0.011, 8, 16, Math.PI * 0.68),
-      lashMat,
-    );
-    lash.position.set(side * 0.115, 0.042, 0.276);
-    lash.rotation.z = Math.PI * 0.16;
-    lash.rotation.x = -0.18;
-    headGroup.add(lash);
-  }
-
-  const browGeo = new THREE.CapsuleGeometry(0.014, 0.068, 6, 10);
-  const leftBrow = new THREE.Mesh(browGeo, hairMat);
-  leftBrow.rotation.z = Math.PI / 2 + 0.14;
-  leftBrow.position.set(-0.115, 0.148, 0.278);
-  const rightBrow = new THREE.Mesh(browGeo, hairMat);
-  rightBrow.rotation.z = Math.PI / 2 - 0.14;
-  rightBrow.position.set(0.115, 0.148, 0.278);
-  headGroup.add(leftBrow, rightBrow);
-
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 14), skinMat);
-  nose.position.set(0, -0.025, 0.315);
-  nose.scale.set(1.1, 0.9, 0.9);
-  headGroup.add(nose);
-
-  const cheekGeo = new THREE.SphereGeometry(0.052, 12, 12);
-  const leftCheek = new THREE.Mesh(cheekGeo, cheekMat);
-  leftCheek.position.set(-0.185, -0.065, 0.245);
-  leftCheek.scale.set(1.2, 0.7, 0.4);
-  const rightCheek = leftCheek.clone();
-  rightCheek.position.x = 0.185;
-  headGroup.add(leftCheek, rightCheek);
-
-  const mouthGroup = createExpressiveMouthGroup();
-  mouthGroup.position.set(0, -0.095, 0.285);
-  headGroup.add(mouthGroup);
-
-  const hairCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.335, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    hairMat,
-  );
-  hairCrown.position.set(0, 0.032, -0.045);
-  hairCrown.rotation.x = -0.35;
-  hairCrown.castShadow = true;
-  headGroup.add(hairCrown);
-
-  // Smooth side-swept sculpted bangs that clear the eyebrows cleanly
-  const bangL = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 14), hairMat);
-  bangL.position.set(-0.14, 0.235, 0.14);
-  bangL.scale.set(1.35, 0.52, 0.88);
-  bangL.rotation.set(0.28, 0.15, 0.32);
-  const bangR = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), hairMat);
-  bangR.position.set(0.125, 0.24, 0.145);
-  bangR.scale.set(1.3, 0.5, 0.85);
-  bangR.rotation.set(0.28, -0.15, -0.28);
-  const topSweep = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), hairMat);
-  topSweep.position.set(0, 0.285, 0.08);
-  topSweep.scale.set(1.4, 0.55, 0.9);
-  headGroup.add(bangL, bangR, topSweep);
-
-  if (spec.accessory === 'ribbon_buns') {
-    for (const side of [-1, 1] as const) {
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 16), hairMat);
-      bun.position.set(side * 0.28, 0.24, -0.08);
-      bun.castShadow = true;
-      const band = new THREE.Mesh(
-        new THREE.TorusGeometry(0.11, 0.026, 10, 18),
-        accentMat,
-      );
-      band.position.set(side * 0.24, 0.2, -0.05);
-      band.rotation.y = side * 0.7;
-      headGroup.add(bun, band);
-    }
-  } else if (spec.accessory === 'explorer_cap') {
-    const capDome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.345, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.45),
-      accentMat,
-    );
-    capDome.position.set(0, 0.06, -0.01);
-    capDome.rotation.x = -0.15;
-    capDome.castShadow = true;
-    const visor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.29, 0.31, 0.03, 18, 1, false, -0.9, 1.8),
-      accentMat,
-    );
-    visor.position.set(0, 0.17, 0.16);
-    visor.rotation.x = 0.15;
-    headGroup.add(capDome, visor);
-  }
-
-  group.add(headGroup);
-
-  const mixer = new THREE.AnimationMixer(group);
-  const { idleClip, speakClip } = createCharacterAnimationClips(
-    headGroup,
-    rightArmGroup,
-    leftArmGroup,
-    torso,
-    pose,
-    'human',
-  );
-  const idleAction = mixer.clipAction(idleClip);
-  idleAction.setLoop(THREE.LoopRepeat, Infinity);
-  idleAction.play();
-
-  const speakAction = mixer.clipAction(speakClip);
-  speakAction.setLoop(THREE.LoopRepeat, Infinity);
-  speakAction.setEffectiveWeight(0);
-  speakAction.play();
-
-  return {
-    group,
-    headGroup,
-    rightArmGroup,
-    leftArmGroup,
-    leftLegGroup,
-    rightLegGroup,
-    mouthGroup,
-    eyeMeshes: [leftEye, rightEye],
-    mixer,
-    idleAction,
-    speakAction,
-    clips: [idleClip, speakClip],
-    baseY: 0,
-    phaseOffset: spec.id === 'kiki' ? 0 : 1.7,
-    pose,
-    species: 'human',
-  };
 }
 
 function buildAnimalCharacter(
@@ -782,25 +451,14 @@ function buildAnimalCharacter(
     head.castShadow = true;
     headGroup.add(head);
 
-    const earLen = spec.id === 'kelinci' ? 0.32 : 0.14;
+    const earLen = 0.14;
     const earGeo = new THREE.CapsuleGeometry(0.055, earLen, 8, 12);
-    const innerEarMat = new THREE.MeshStandardMaterial({ color: '#fbcfe8', roughness: 0.65 });
     for (const side of [-1, 1] as const) {
       const ear = new THREE.Mesh(earGeo, bodyMat);
-      ear.position.set(side * 0.11, 0.28 + (spec.id === 'kelinci' ? 0.07 : 0), -0.02);
+      ear.position.set(side * 0.11, 0.28, -0.02);
       ear.rotation.z = side * -0.18;
       ear.castShadow = true;
       headGroup.add(ear);
-
-      if (spec.id === 'kelinci') {
-        const innerEar = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.03, earLen * 0.78, 6, 10),
-          innerEarMat,
-        );
-        innerEar.position.set(side * 0.11, 0.34, 0.018);
-        innerEar.rotation.z = side * -0.18;
-        headGroup.add(innerEar);
-      }
 
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.072, 18, 16), eyeMat);
       eye.position.set(side * 0.095, 0.032, 0.192);
@@ -824,11 +482,6 @@ function buildAnimalCharacter(
     mouthGroup.position.set(0, -0.08, 0.21);
     headGroup.add(mouthGroup);
 
-    if (spec.id === 'kelinci') {
-      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), bodyMat);
-      tail.position.set(0, 0.24, -0.2);
-      group.add(tail);
-    }
     group.add(headGroup, rightArmGroup, leftArmGroup);
   }
 
@@ -871,12 +524,9 @@ function buildAnimalCharacter(
 export function buildStylizedCharacter(
   identityId: CharacterIdentityId,
   pose: CharacterPose,
-  heldProp: CharacterHeldProp,
+  _heldProp: CharacterHeldProp,
 ): AnimatedCharacterHandle {
   const spec = CHARACTER_IDENTITIES[identityId];
-  if (spec.species === 'human') {
-    return buildHumanCharacter(spec, pose, heldProp);
-  }
   return buildAnimalCharacter(spec, pose);
 }
 
@@ -893,20 +543,11 @@ export function animateCharacterFrame(
   handle.speakAction.setEffectiveWeight(isSpeaking ? 0.72 : 0);
   handle.mixer.update(clampedDelta);
 
-  // Living vertical bounce & gentle stepping walk on human carriers/explorers
-  handle.group.position.y = handle.baseY + Math.abs(Math.sin(phase * 2.4)) * 0.024;
-  if (
-    handle.species === 'human' &&
-    handle.leftLegGroup &&
-    handle.rightLegGroup
-  ) {
-    const strideAmp = handle.pose === 'carry_gift' || handle.pose === 'explore' ? 0.14 : 0.04;
-    handle.leftLegGroup.rotation.x = Math.sin(phase * 3.1) * strideAmp;
-    handle.rightLegGroup.rotation.x = -Math.sin(phase * 3.1) * strideAmp;
-  }
+  handle.group.position.y =
+    handle.baseY + Math.abs(Math.sin(phase * 2.4)) * 0.024;
 
   // Reactive talking lip-sync when Gemini Neural TTS is playing
-  const baseMouthScale = handle.species === 'animal' ? 0.75 : 1.0;
+  const baseMouthScale = 0.75;
   if (isSpeaking) {
     const openAmt =
       1.0 +
